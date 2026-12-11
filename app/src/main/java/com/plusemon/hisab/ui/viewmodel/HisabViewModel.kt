@@ -379,20 +379,43 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private suspend fun processAndSyncRecurringTransactions(userId: String) {
+        val result = hisabRepository.processRecurringTransactions(userId)
+        for (tx in result.generatedTransactions) {
+            try {
+                firestoreRepository.saveTransaction(userId, tx)
+            } catch (e: Exception) {
+                android.util.Log.w("HisabViewModel", "Firestore save recurring tx ${tx.id} error: ${e.message}")
+            }
+        }
+        for (rule in result.updatedRules) {
+            try {
+                firestoreRepository.saveRecurringRule(userId, rule)
+            } catch (e: Exception) {
+                android.util.Log.w("HisabViewModel", "Firestore update recurring rule ${rule.id} error: ${e.message}")
+            }
+        }
+    }
+
+    private suspend fun syncWithFirestoreSuspending(userId: String) {
+        _appSyncStatus.value = AppSyncStatus.Syncing
+        try {
+            kotlinx.coroutines.withTimeout(25000L) {
+                firestoreRepository.syncAllWithRoom(userId)
+            }
+            authRepository.ensureUserDataSeeded(userId, syncToCloudIfSeeded = false)
+            refreshMonthlyData(userId)
+        } catch (e: Exception) {
+            android.util.Log.w("HisabViewModel", "Background sync with Firestore finished: ${e.message}")
+        } finally {
+            _appSyncStatus.value = AppSyncStatus.Synced()
+        }
+    }
+
     private fun syncWithFirestore(userId: String) {
         viewModelScope.launch {
-            _appSyncStatus.value = AppSyncStatus.Syncing
-            try {
-                kotlinx.coroutines.withTimeout(25000L) {
-                    firestoreRepository.syncAllWithRoom(userId)
-                }
-                authRepository.ensureUserDataSeeded(userId, syncToCloudIfSeeded = false)
-                refreshMonthlyData(userId)
-            } catch (e: Exception) {
-                android.util.Log.w("HisabViewModel", "Background sync with Firestore finished: ${e.message}")
-            } finally {
-                _appSyncStatus.value = AppSyncStatus.Synced()
-            }
+            syncWithFirestoreSuspending(userId)
+            processAndSyncRecurringTransactions(userId)
         }
     }
 
@@ -406,6 +429,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     firestoreRepository.syncAllWithRoom(user.id)
                 }
                 authRepository.ensureUserDataSeeded(user.id, syncToCloudIfSeeded = false)
+                processAndSyncRecurringTransactions(user.id)
                 refreshMonthlyData(user.id)
                 if (result.isSuccess) {
                     val count = result.getOrNull() ?: 0
@@ -457,7 +481,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     } else {
                         // Truly brand new user confirmed with no existing cloud records:
                         authRepository.ensureUserDataSeeded(userId, syncToCloudIfSeeded = true)
-                        hisabRepository.processRecurringTransactions(userId)
+                        processAndSyncRecurringTransactions(userId)
                     }
                 } else {
                     // Cloud check failed (e.g. offline or network error).
@@ -475,8 +499,8 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 // Normal app start with existing local records:
                 authRepository.ensureUserDataSeeded(userId, syncToCloudIfSeeded = false)
-                hisabRepository.processRecurringTransactions(userId)
-                syncWithFirestore(userId)
+                syncWithFirestoreSuspending(userId)
+                processAndSyncRecurringTransactions(userId)
             }
         }
     }
@@ -500,7 +524,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     if (summary.totalRecords > 0 || summary.hasCloudData || summary.settingsRestored) {
                         _restoreUiState.value = RestoreUiState.Completed(summary)
                         refreshMonthlyData(uid)
-                        hisabRepository.processRecurringTransactions(uid)
+                        processAndSyncRecurringTransactions(uid)
                     } else if (isManual) {
                         _restoreUiState.value = RestoreUiState.Error(
                             if (isBn) "কোনো ক্লাউড ব্যাকআপ পাওয়া যায়নি।" else "No cloud backup found for this account."

@@ -1893,11 +1893,18 @@ class FirestoreRepositoryImpl(
                 }
             }
 
-            // 12. Insert Recurring Rules
+            // 12. Insert Recurring Rules (never regress local lastGeneratedDate)
             var recurringCount = 0
+            val existingLocalRules = recurringDao.getAllRulesList(userId).associateBy { it.id }
             for (rule in rules) {
                 try {
-                    recurringDao.insertRule(rule)
+                    val localRule = existingLocalRules[rule.id]
+                    val mergedRule = if (localRule != null && localRule.lastGeneratedDate > rule.lastGeneratedDate) {
+                        rule.copy(lastGeneratedDate = localRule.lastGeneratedDate)
+                    } else {
+                        rule
+                    }
+                    recurringDao.insertRule(mergedRule)
                     recurringCount++
                 } catch (e: Exception) {
                     Log.w(TAG, "Insert recurring rule ${rule.id} failed: ${e.message}")
@@ -2891,24 +2898,36 @@ class FirestoreRepositoryImpl(
                 }
             }
 
+            val localRulesMap = recurringDao.getAllRulesList(userId).associateBy { it.id }
+            val rulesToUpload = mutableListOf<RecurringRule>()
+
             if (remoteRulesMap.isNotEmpty()) {
                 val reqAccounts = remoteRulesMap.values.map { it.accountId }.toSet()
                 ensureLocalUserAndForeignKeys(userId = userId, requiredAccountIds = reqAccounts)
                 for (r in remoteRulesMap.values) {
                     try {
-                        recurringDao.insertRule(r)
-                        count++
+                        val localRule = localRulesMap[r.id]
+                        val effectiveLastGen = maxOf(localRule?.lastGeneratedDate ?: 0L, r.lastGeneratedDate)
+                        val mergedRule = r.copy(lastGeneratedDate = effectiveLastGen)
+                        if (localRule == null || localRule != mergedRule) {
+                            recurringDao.insertRule(mergedRule)
+                            count++
+                        }
+                        if (effectiveLastGen > r.lastGeneratedDate) {
+                            rulesToUpload.add(mergedRule)
+                        }
                     } catch (e: Exception) {
                         Log.w(TAG, "syncRecurringRules insert ${r.id} error: ${e.message}")
                     }
                 }
             }
 
-            val localRules = recurringDao.getAllRulesList(userId)
             val remoteIds = remoteRulesMap.keys
-            val missingRules = localRules.filter { !remoteIds.contains(it.id) }
-            if (missingRules.isNotEmpty()) {
-                missingRules.chunked(450).forEach { chunk ->
+            val missingRules = localRulesMap.values.filter { !remoteIds.contains(it.id) }
+            rulesToUpload.addAll(missingRules)
+
+            if (rulesToUpload.isNotEmpty()) {
+                rulesToUpload.chunked(450).forEach { chunk ->
                     val batch = firestore.batch()
                     chunk.forEach { r ->
                         val docRef = firestore.collection(COLLECTION_USERS)

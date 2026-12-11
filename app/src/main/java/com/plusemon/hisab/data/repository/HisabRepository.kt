@@ -22,12 +22,20 @@ import com.plusemon.hisab.data.model.Vendor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+
+data class RecurringProcessResult(
+    val generatedTransactions: List<TransactionRecord> = emptyList(),
+    val updatedRules: List<RecurringRule> = emptyList()
+)
 
 class HisabRepository(
     private val db: AppDatabase
 ) {
+    private val recurringMutex = Mutex()
     private val accountDao = db.accountDao()
     private val categoryDao = db.categoryDao()
     private val transactionDao = db.transactionDao()
@@ -561,42 +569,81 @@ class HisabRepository(
         recurringDao.deleteRule(id, userId)
     }
 
-    suspend fun processRecurringTransactions(userId: String) = withContext(Dispatchers.IO) {
-        val rules = recurringDao.getActiveRulesList(userId)
-        val now = System.currentTimeMillis()
+    suspend fun processRecurringTransactions(userId: String): RecurringProcessResult = withContext(Dispatchers.IO) {
+        recurringMutex.withLock {
+            val rules = recurringDao.getActiveRulesList(userId)
+            val now = System.currentTimeMillis()
+            val allGenerated = mutableListOf<TransactionRecord>()
+            val allUpdatedRules = mutableListOf<RecurringRule>()
 
-        for (rule in rules) {
-            val lastGen = if (rule.lastGeneratedDate > 0) rule.lastGeneratedDate else rule.startDate
-            var nextDue = calculateNextDueDate(lastGen, rule.frequency)
+            for (rule in rules) {
+                val existingInstances = transactionDao.getRecurringInstancesForRule(userId, rule.id)
+                val latestExistingTimestamp = existingInstances.maxOfOrNull { it.dateTimestamp } ?: 0L
+                val effectiveLastGen = maxOf(rule.lastGeneratedDate, latestExistingTimestamp)
 
-            val generatedList = mutableListOf<TransactionRecord>()
-            var latestTimestamp = rule.lastGeneratedDate
+                val baseDate = if (effectiveLastGen > 0L) effectiveLastGen else rule.startDate
+                var nextDue = calculateNextDueDate(baseDate, rule.frequency)
 
-            while (nextDue <= now) {
-                if (rule.endDate != null && nextDue > rule.endDate) break
+                val generatedForRule = mutableListOf<TransactionRecord>()
+                var latestTimestamp = effectiveLastGen
 
-                generatedList.add(
-                    TransactionRecord(
-                        userId = userId,
-                        accountId = rule.accountId,
-                        categoryId = rule.categoryId,
-                        amount = rule.amount,
-                        type = rule.type,
-                        dateTimestamp = nextDue,
-                        note = "${rule.note} (Auto)",
-                        isRecurringInstance = true,
-                        recurringRuleId = rule.id
-                    )
-                )
-                latestTimestamp = nextDue
-                nextDue = calculateNextDueDate(nextDue, rule.frequency)
+                while (nextDue <= now) {
+                    if (rule.endDate != null && nextDue > rule.endDate) break
+
+                    val alreadyExists = existingInstances.any { existing ->
+                        existing.dateTimestamp == nextDue || isSameDay(existing.dateTimestamp, nextDue)
+                    } || generatedForRule.any { pending ->
+                        pending.dateTimestamp == nextDue || isSameDay(pending.dateTimestamp, nextDue)
+                    }
+
+                    if (!alreadyExists) {
+                        generatedForRule.add(
+                            TransactionRecord(
+                                userId = userId,
+                                accountId = rule.accountId,
+                                categoryId = rule.categoryId,
+                                amount = rule.amount,
+                                type = rule.type,
+                                dateTimestamp = nextDue,
+                                note = "${rule.note} (Auto)".trim(),
+                                isRecurringInstance = true,
+                                recurringRuleId = rule.id
+                            )
+                        )
+                    }
+
+                    if (nextDue > latestTimestamp) {
+                        latestTimestamp = nextDue
+                    }
+                    nextDue = calculateNextDueDate(nextDue, rule.frequency)
+                }
+
+                if (generatedForRule.isNotEmpty()) {
+                    val insertedIds = transactionDao.insertTransactionsReturningIds(generatedForRule)
+                    generatedForRule.forEachIndexed { idx, tx ->
+                        val insertedId = insertedIds.getOrNull(idx) ?: tx.id
+                        allGenerated.add(tx.copy(id = insertedId))
+                    }
+                }
+
+                if (latestTimestamp > rule.lastGeneratedDate) {
+                    recurringDao.updateLastGenerated(rule.id, userId, latestTimestamp)
+                    allUpdatedRules.add(rule.copy(lastGeneratedDate = latestTimestamp))
+                }
             }
 
-            if (generatedList.isNotEmpty()) {
-                transactionDao.insertTransactions(generatedList)
-                recurringDao.updateLastGenerated(rule.id, userId, latestTimestamp)
-            }
+            RecurringProcessResult(
+                generatedTransactions = allGenerated,
+                updatedRules = allUpdatedRules
+            )
         }
+    }
+
+    private fun isSameDay(ts1: Long, ts2: Long): Boolean {
+        val c1 = Calendar.getInstance().apply { timeInMillis = ts1 }
+        val c2 = Calendar.getInstance().apply { timeInMillis = ts2 }
+        return c1.get(Calendar.YEAR) == c2.get(Calendar.YEAR) &&
+            c1.get(Calendar.DAY_OF_YEAR) == c2.get(Calendar.DAY_OF_YEAR)
     }
 
     private fun calculateNextDueDate(fromTimestamp: Long, frequency: Frequency): Long {

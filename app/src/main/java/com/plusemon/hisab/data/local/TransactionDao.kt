@@ -35,11 +35,17 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE userId = :userId")
     suspend fun getAllTransactionsList(userId: String): List<TransactionRecord>
 
+    @Query("SELECT * FROM transactions WHERE userId = :userId AND isRecurringInstance = 1 AND recurringRuleId = :ruleId ORDER BY dateTimestamp DESC")
+    suspend fun getRecurringInstancesForRule(userId: String, ruleId: Long): List<TransactionRecord>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(transaction: TransactionRecord): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransactions(transactions: List<TransactionRecord>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTransactionsReturningIds(transactions: List<TransactionRecord>): List<Long>
 
     @Update
     suspend fun updateTransaction(transaction: TransactionRecord)
