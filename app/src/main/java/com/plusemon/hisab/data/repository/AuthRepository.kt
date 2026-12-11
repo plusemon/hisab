@@ -41,6 +41,9 @@ class AuthRepository(
     private val db: AppDatabase,
     private val firestoreRepository: FirestoreRepository? = null
 ) {
+    companion object {
+        const val ERROR_GOOGLE_SIGN_IN_FAILED = "ERROR_GOOGLE_SIGN_IN_FAILED"
+    }
     private val prefs: SharedPreferences =
         context.getSharedPreferences("hisab_auth_prefs", Context.MODE_PRIVATE)
 
@@ -183,7 +186,7 @@ class AuthRepository(
             AuthResult.Success(user)
         } catch (e: Exception) {
             Log.w("AuthRepository", "Failed to process Google sign in: ${e.message}", e)
-            AuthResult.Error(e.localizedMessage ?: "Failed to sign in with Google")
+            AuthResult.Error(e.localizedMessage ?: ERROR_GOOGLE_SIGN_IN_FAILED)
         }
     }
 

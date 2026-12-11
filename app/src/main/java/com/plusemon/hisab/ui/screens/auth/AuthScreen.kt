@@ -181,7 +181,7 @@ fun AuthScreen(
                                         clipboardManager.setText(AnnotatedString(currentAppSha1))
                                         Toast.makeText(
                                             context,
-                                            if (isBn) "SHA-1 ক্লিপবোর্ডে কপি করা হয়েছে!" else "SHA-1 copied to clipboard!",
+                                            Localization.getString(Localization.Key.MSG_SHA1_COPIED, isBn),
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     },

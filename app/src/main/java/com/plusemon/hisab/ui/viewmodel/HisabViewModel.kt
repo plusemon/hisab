@@ -36,6 +36,8 @@ import com.plusemon.hisab.data.repository.UpdateManager
 import com.plusemon.hisab.data.repository.UpdateRepository
 import com.plusemon.hisab.domain.util.CsvExporterImporter
 import com.plusemon.hisab.domain.util.Formatters
+import com.plusemon.hisab.domain.util.Localization
+import com.plusemon.hisab.domain.util.UiMessage
 import com.plusemon.hisab.domain.util.VersionUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,9 +59,17 @@ import com.plusemon.hisab.ui.components.BlockingLoadingState
 
 sealed class RestoreUiState {
     object Idle : RestoreUiState()
-    data class Restoring(val step: String, val progress: Float) : RestoreUiState()
+    data class Restoring(
+        val step: String,
+        val progress: Float,
+        val stepKey: Localization.Key? = null
+    ) : RestoreUiState()
     data class Completed(val summary: CloudRestoreSummary) : RestoreUiState()
-    data class Error(val message: String) : RestoreUiState()
+    data class Error(
+        val message: String,
+        val messageKey: Localization.Key? = null,
+        val detail: String? = null
+    ) : RestoreUiState()
 }
 
 sealed class UpdateUiState {
@@ -160,12 +170,19 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         _blockingLoadingState.value = null
     }
 
+    fun showMessage(key: Localization.Key, vararg args: Any, detail: String? = null) {
+        viewModelScope.launch {
+            _snackbarMessage.emit(UiMessage.Resource(key, args.toList(), detail))
+        }
+    }
+
+    private suspend fun emitMessage(key: Localization.Key, vararg args: Any, detail: String? = null) {
+        _snackbarMessage.emit(UiMessage.Resource(key, args.toList(), detail))
+    }
+
     fun showToast(message: String) {
         viewModelScope.launch(Dispatchers.Main) {
-            try {
-                android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_LONG).show()
-            } catch (_: Exception) {}
-            _snackbarMessage.emit(message)
+            _snackbarMessage.emit(UiMessage.Text(message))
         }
     }
 
@@ -176,7 +193,6 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         timeoutMs: Long = 30000L,
         block: suspend () -> Unit
     ) {
-        val isBn = _settings.value.language == "bn"
         _blockingLoadingState.value = BlockingLoadingState(title = title, message = message, isDanger = isDanger)
         try {
             withTimeout(timeoutMs) {
@@ -185,15 +201,10 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: TimeoutCancellationException) {
             val seconds = (timeoutMs / 1000).toInt()
             android.util.Log.w("HisabViewModel", "Blocking operation timed out after ${timeoutMs}ms")
-            val timeoutMsg = if (isBn)
-                "অপারেশনের সময় শেষ হয়ে গেছে ($seconds সেকেন্ড)। অনুগ্রহ করে ইন্টারনেট সংযোগ পরীক্ষা করুন।"
-            else
-                "Operation timed out after $seconds seconds. Please check your internet connection."
-            showToast(timeoutMsg)
+            emitMessage(Localization.Key.MSG_OPERATION_TIMEOUT, seconds)
         } catch (e: Exception) {
             android.util.Log.e("HisabViewModel", "Error during blocking operation: ${e.message}", e)
-            val errorText = e.localizedMessage ?: if (isBn) "একটি সমস্যা হয়েছে" else "An error occurred"
-            showToast(errorText)
+            emitMessage(Localization.Key.MSG_GENERIC_ERROR, detail = e.localizedMessage)
         } finally {
             _blockingLoadingState.value = null
         }
@@ -303,8 +314,8 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         setSelectedMonth(YearMonth.now())
     }
 
-    private val _snackbarMessage = MutableSharedFlow<String>()
-    val snackbarMessage: SharedFlow<String> = _snackbarMessage.asSharedFlow()
+    private val _snackbarMessage = MutableSharedFlow<UiMessage>(extraBufferCapacity = 16)
+    val snackbarMessage: SharedFlow<UiMessage> = _snackbarMessage.asSharedFlow()
 
     private var deletedTransactionUndo: TransactionRecord? = null
 
@@ -423,7 +434,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         val user = currentUser.value ?: return
         viewModelScope.launch {
             _appSyncStatus.value = AppSyncStatus.Syncing
-            _snackbarMessage.emit(if (_settings.value.language == "bn") "ক্লাউড সিঙ্ক শুরু হচ্ছে..." else "Starting cloud sync...")
+            emitMessage(Localization.Key.MSG_SYNC_STARTED)
             try {
                 val result = kotlinx.coroutines.withTimeout(30000L) {
                     firestoreRepository.syncAllWithRoom(user.id)
@@ -433,27 +444,12 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 refreshMonthlyData(user.id)
                 if (result.isSuccess) {
                     val count = result.getOrNull() ?: 0
-                    _snackbarMessage.emit(
-                        if (_settings.value.language == "bn")
-                            "ক্লাউড সিঙ্ক সফল হয়েছে ($count টি ডাটা সিঙ্ক হয়েছে)"
-                        else
-                            "Cloud sync complete ($count records synced)"
-                    )
+                    emitMessage(Localization.Key.MSG_SYNC_COMPLETE, count)
                 } else {
-                    _snackbarMessage.emit(
-                        if (_settings.value.language == "bn")
-                            "সিঙ্ক সম্পন্ন হয়েছে (অফলাইন মোড)"
-                        else
-                            "Sync completed (offline mode)"
-                    )
+                    emitMessage(Localization.Key.MSG_SYNC_OFFLINE)
                 }
             } catch (e: Exception) {
-                _snackbarMessage.emit(
-                    if (_settings.value.language == "bn")
-                        "সিঙ্ক শেষ হয়েছে (অফলাইন মোড)"
-                    else
-                        "Sync finished (offline mode)"
-                )
+                emitMessage(Localization.Key.MSG_SYNC_FINISHED_OFFLINE)
             } finally {
                 _appSyncStatus.value = AppSyncStatus.Synced()
             }
@@ -489,12 +485,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     // while protecting cloud backup from being overwritten!
                     android.util.Log.w("HisabViewModel", "checkHasCloudData failed due to network/offline. Seeding local-only defaults without cloud upload.")
                     authRepository.ensureUserDataSeeded(userId, syncToCloudIfSeeded = false)
-                    _snackbarMessage.emit(
-                        if (_settings.value.language == "bn")
-                            "ইন্টারনেট সংযোগ নেই। অনলাইন হলে ডাটা সিঙ্ক হবে।"
-                        else
-                            "No internet connection. Data will sync when online."
-                    )
+                    emitMessage(Localization.Key.MSG_NO_INTERNET_SYNC)
                 }
             } else {
                 // Normal app start with existing local records:
@@ -505,17 +496,37 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun mapRestoreStepKey(step: String): Localization.Key? {
+        return when (step) {
+            "Restoring accounts and balances..." -> Localization.Key.MSG_RESTORE_ACCOUNTS
+            "Restoring categories..." -> Localization.Key.MSG_RESTORE_CATEGORIES
+            "Restoring transactions..." -> Localization.Key.MSG_RESTORE_TRANSACTIONS
+            "Restoring budgets and savings goals..." -> Localization.Key.MSG_RESTORE_BUDGETS_GOALS
+            "Restoring loans, debts and shops..." -> Localization.Key.MSG_RESTORE_DEBTS_SHOPS
+            "Applying settings and preferences..." -> Localization.Key.MSG_RESTORE_SETTINGS
+            "Restoration complete!" -> Localization.Key.MSG_RESTORE_COMPLETE
+            else -> null
+        }
+    }
+
     fun triggerRestoreFromCloud(targetUserId: String? = null, isManual: Boolean = true) {
         val uid = targetUserId ?: currentUser.value?.id ?: return
         viewModelScope.launch {
             val isBn = _settings.value.language == "bn"
             _restoreUiState.value = RestoreUiState.Restoring(
-                step = if (isBn) "ক্লাউড ব্যাকআপ অনুসন্ধান করা হচ্ছে..." else "Searching for cloud backup...",
-                progress = 0.08f
+                step = Localization.getString(Localization.Key.MSG_RESTORE_SEARCHING, isBn),
+                progress = 0.08f,
+                stepKey = Localization.Key.MSG_RESTORE_SEARCHING
             )
             try {
                 val result = firestoreRepository.restoreCloudUserData(uid) { step, progress ->
-                    _restoreUiState.value = RestoreUiState.Restoring(step = step, progress = progress)
+                    val currentIsBn = _settings.value.language == "bn"
+                    val key = mapRestoreStepKey(step)
+                    _restoreUiState.value = RestoreUiState.Restoring(
+                        step = key?.let { Localization.getString(it, currentIsBn) } ?: step,
+                        progress = progress,
+                        stepKey = key
+                    )
                 }
                 if (result.isSuccess) {
                     val summary = result.getOrNull() ?: CloudRestoreSummary()
@@ -527,7 +538,8 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                         processAndSyncRecurringTransactions(uid)
                     } else if (isManual) {
                         _restoreUiState.value = RestoreUiState.Error(
-                            if (isBn) "কোনো ক্লাউড ব্যাকআপ পাওয়া যায়নি।" else "No cloud backup found for this account."
+                            message = Localization.getString(Localization.Key.MSG_RESTORE_NOT_FOUND, _settings.value.language == "bn"),
+                            messageKey = Localization.Key.MSG_RESTORE_NOT_FOUND
                         )
                     } else {
                         // In auto-mode with verified empty cloud: seed starter accounts
@@ -535,25 +547,32 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                         _restoreUiState.value = RestoreUiState.Idle
                     }
                 } else {
-                    val errorMsg = result.exceptionOrNull()?.localizedMessage ?: "Unknown error"
+                    val errorDetail = result.exceptionOrNull()?.localizedMessage
                     authRepository.ensureUserDataSeeded(uid, syncToCloudIfSeeded = false)
                     if (isManual) {
+                        val currentIsBn = _settings.value.language == "bn"
+                        val base = Localization.getString(Localization.Key.MSG_RESTORE_FAILED, currentIsBn)
                         _restoreUiState.value = RestoreUiState.Error(
-                            if (isBn) "ক্লাউড রিস্টোর সম্পন্ন করা যায়নি: $errorMsg" else "Cloud restore failed: $errorMsg"
+                            message = if (!errorDetail.isNullOrBlank()) "$base: $errorDetail" else base,
+                            messageKey = Localization.Key.MSG_RESTORE_FAILED,
+                            detail = errorDetail
                         )
                     } else {
-                        android.util.Log.w("HisabViewModel", "Automatic restore failed: $errorMsg. Seeded local-only defaults.")
+                        android.util.Log.w("HisabViewModel", "Automatic restore failed: $errorDetail. Seeded local-only defaults.")
                         _restoreUiState.value = RestoreUiState.Idle
-                        _snackbarMessage.emit(
-                            if (isBn) "ক্লাউড থেকে ডাটা নামানো যায়নি (অফলাইন মোড)" else "Could not download cloud data (offline mode)"
-                        )
+                        emitMessage(Localization.Key.MSG_CLOUD_DOWNLOAD_OFFLINE)
                     }
                 }
             } catch (e: Exception) {
                 authRepository.ensureUserDataSeeded(uid, syncToCloudIfSeeded = false)
                 if (isManual) {
+                    val currentIsBn = _settings.value.language == "bn"
+                    val detail = e.localizedMessage
+                    val base = Localization.getString(Localization.Key.MSG_RESTORE_FAILED, currentIsBn)
                     _restoreUiState.value = RestoreUiState.Error(
-                        e.localizedMessage ?: "Restoration failed"
+                        message = if (!detail.isNullOrBlank()) "$base: $detail" else base,
+                        messageKey = Localization.Key.MSG_RESTORE_FAILED,
+                        detail = detail
                     )
                 } else {
                     android.util.Log.w("HisabViewModel", "Automatic restoration exception: ${e.message}.")
@@ -989,7 +1008,12 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     is AuthResult.Error -> {
                         _isAuthLoading.value = false
-                        _authError.value = result.message
+                        val currentIsBn = _settings.value.language == "bn"
+                        _authError.value = if (result.message == AuthRepository.ERROR_GOOGLE_SIGN_IN_FAILED || result.message.isBlank()) {
+                            Localization.getString(Localization.Key.MSG_GOOGLE_SIGN_IN_FAILED, currentIsBn)
+                        } else {
+                            result.message
+                        }
                     }
                 }
             }
@@ -1146,11 +1170,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 resetUserData()
-                val successMessage = if (isBn)
-                    "অ্যাকাউন্ট ও সমস্ত তথ্য সম্পূর্ণভাবে মুছে ফেলা হয়েছে"
-                else
-                    "Account and all data have been completely deleted"
-                showToast(successMessage)
+                emitMessage(Localization.Key.MSG_ACCOUNT_AND_DATA_DELETED)
             }
         }
     }
@@ -1217,11 +1237,11 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 markSaved()
-                _snackbarMessage.emit(if (_settings.value.language == "bn") "লেনদেন সংরক্ষণ করা হয়েছে" else "Transaction saved successfully")
+                emitMessage(Localization.Key.MSG_TRANSACTION_SAVED)
             } catch (e: Exception) {
                 _appSyncStatus.value = AppSyncStatus.Synced()
                 android.util.Log.e("HisabViewModel", "Failed to insert transaction: ${e.message}", e)
-                _snackbarMessage.emit(if (_settings.value.language == "bn") "লেনদেন সংরক্ষণে সমস্যা হয়েছে: ${e.localizedMessage}" else "Failed to save transaction: ${e.localizedMessage}")
+                emitMessage(Localization.Key.MSG_TRANSACTION_SAVE_FAILED, detail = e.localizedMessage)
             }
         }
     }
@@ -1266,11 +1286,11 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 markSaved()
-                _snackbarMessage.emit(if (_settings.value.language == "bn") "লেনদেন আপডেট করা হয়েছে" else "Transaction updated successfully")
+                emitMessage(Localization.Key.MSG_TRANSACTION_UPDATED)
             } catch (e: Exception) {
                 _appSyncStatus.value = AppSyncStatus.Synced()
                 android.util.Log.e("HisabViewModel", "Failed to update transaction: ${e.message}", e)
-                _snackbarMessage.emit(if (_settings.value.language == "bn") "আপডেটে সমস্যা হয়েছে: ${e.localizedMessage}" else "Failed to update: ${e.localizedMessage}")
+                emitMessage(Localization.Key.MSG_TRANSACTION_UPDATE_FAILED, detail = e.localizedMessage)
             }
         }
     }
@@ -1289,7 +1309,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             markSaved()
-            _snackbarMessage.emit("লেনদেন মুছে ফেলা হয়েছে")
+            emitMessage(Localization.Key.MSG_TRANSACTION_DELETED)
         }
     }
 
@@ -1307,7 +1327,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     android.util.Log.w("HisabViewModel", "Firestore async undo save error: ${e.message}")
                 }
             }
-            _snackbarMessage.emit("লেনদেন পুনরুদ্ধার করা হয়েছে")
+            emitMessage(Localization.Key.MSG_TRANSACTION_RESTORED)
         }
     }
 
@@ -1343,7 +1363,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore sync account error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit("অ্যাকাউন্ট যোগ করা হয়েছে")
+            emitMessage(Localization.Key.MSG_ACCOUNT_ADDED)
         }
     }
 
@@ -1376,7 +1396,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore update account error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit("অ্যাকাউন্ট আপডেট করা হয়েছে")
+            emitMessage(Localization.Key.MSG_ACCOUNT_UPDATED)
         }
     }
 
@@ -1392,19 +1412,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     android.util.Log.w("HisabViewModel", "Firestore sync account error: ${e.message}")
                 }
             }
-            _snackbarMessage.emit(
-                if (isArchived) {
-                    if (_settings.value.language == "bn")
-                        "অ্যাকাউন্ট আর্কাইভ করা হয়েছে (নিচের 'আর্কাইভ করা অ্যাকাউন্ট' সেকশনে দেখতে পারেন)"
-                    else
-                        "Account archived (available in Archived Accounts section below)"
-                } else {
-                    if (_settings.value.language == "bn")
-                        "অ্যাকাউন্ট পুনরুদ্ধার করা হয়েছে"
-                    else
-                        "Account restored successfully"
-                }
-            )
+            emitMessage(if (isArchived) Localization.Key.MSG_ACCOUNT_ARCHIVED else Localization.Key.MSG_ACCOUNT_RESTORED)
         }
     }
 
@@ -1414,14 +1422,14 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
             markSaving()
             val deleted = hisabRepository.deleteAccount(accountId, user.id)
             if (!deleted) {
-                _snackbarMessage.emit("এই অ্যাকাউন্টে লেনদেনের হিসেব রয়েছে, তাই মুছা যাবে না। আর্কাইভ করতে পারেন।")
+                emitMessage(Localization.Key.MSG_ACCOUNT_DELETE_HAS_TRANSACTIONS)
             } else {
                 try {
                     firestoreRepository.deleteAccount(user.id, accountId)
                 } catch (e: Exception) {
                     android.util.Log.w("HisabViewModel", "Firestore delete account error: ${e.message}")
                 }
-                _snackbarMessage.emit("অ্যাকাউন্ট মুছে ফেলা হয়েছে")
+                emitMessage(Localization.Key.MSG_ACCOUNT_DELETED)
             }
             markSaved()
         }
@@ -1457,7 +1465,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore sync category error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit("ক্যাটাগরি যোগ করা হয়েছে")
+            emitMessage(Localization.Key.MSG_CATEGORY_ADDED)
         }
     }
 
@@ -1488,7 +1496,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore sync category error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit("ক্যাটাগরি আপডেট করা হয়েছে")
+            emitMessage(Localization.Key.MSG_CATEGORY_UPDATED)
         }
     }
 
@@ -1503,7 +1511,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 } catch (e: Exception) {
                     android.util.Log.w("HisabViewModel", "Firestore delete category error: ${e.message}")
                 }
-                _snackbarMessage.emit("ক্যাটাগরি মুছে ফেলা হয়েছে")
+                emitMessage(Localization.Key.MSG_CATEGORY_DELETED)
             } else {
                 try {
                     db.categoryDao().getCategoryById(categoryId, user.id)?.let {
@@ -1512,7 +1520,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 } catch (e: Exception) {
                     android.util.Log.w("HisabViewModel", "Firestore update archived category error: ${e.message}")
                 }
-                _snackbarMessage.emit("ক্যাটাগরিটিতে লেনদেন থাকায় এটি আর্কাইভ করা হয়েছে")
+                emitMessage(Localization.Key.MSG_CATEGORY_ARCHIVED)
             }
             markSaved()
         }
@@ -1524,7 +1532,6 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveBudget(categoryId: Long?, limitAmount: Double, monthYear: String = _selectedMonth.value.toMonthYearString()) {
         val user = currentUser.value ?: return
-        val isBn = _settings.value.language == "bn"
         viewModelScope.launch {
             markSaving()
             val existing = _budgets.value.firstOrNull { it.categoryId == categoryId && it.monthYear == monthYear }
@@ -1543,13 +1550,12 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore save budget error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit(if (isBn) "বাজেট সংরক্ষণ করা হয়েছে" else "Budget saved")
+            emitMessage(Localization.Key.MSG_BUDGET_SAVED)
         }
     }
 
     fun deleteBudget(budgetId: Long) {
         val user = currentUser.value ?: return
-        val isBn = _settings.value.language == "bn"
         viewModelScope.launch {
             markSaving()
             hisabRepository.deleteBudget(budgetId, user.id)
@@ -1559,7 +1565,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore delete budget error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit(if (isBn) "বাজেট মুছে ফেলা হয়েছে" else "Budget deleted")
+            emitMessage(Localization.Key.MSG_BUDGET_DELETED)
         }
     }
 
@@ -1588,7 +1594,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore save savings goal error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit("সঞ্চয় লক্ষ্য যুক্ত করা হয়েছে")
+            emitMessage(Localization.Key.MSG_GOAL_ADDED)
         }
     }
 
@@ -1606,7 +1612,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             markSaved()
-            _snackbarMessage.emit("সঞ্চয় আপডেট হয়েছে")
+            emitMessage(Localization.Key.MSG_GOAL_UPDATED)
         }
     }
 
@@ -1621,7 +1627,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore delete goal error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit("সঞ্চয় লক্ষ্য মুছে ফেলা হয়েছে")
+            emitMessage(Localization.Key.MSG_GOAL_DELETED)
         }
     }
 
@@ -1641,7 +1647,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore save contact error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit("কন্টাক্ট যুক্ত করা হয়েছে")
+            emitMessage(Localization.Key.MSG_CONTACT_ADDED)
         }
     }
 
@@ -1656,7 +1662,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore update contact error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit("কন্টাক্টের তথ্য আপডেট করা হয়েছে")
+            emitMessage(Localization.Key.MSG_CONTACT_UPDATED)
         }
     }
 
@@ -1699,7 +1705,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             markSaved()
-            _snackbarMessage.emit("ধার/লেনদেন হিসাব সংরক্ষণ করা হয়েছে")
+            emitMessage(Localization.Key.MSG_DEBT_SAVED)
         }
     }
 
@@ -1725,7 +1731,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             markSaved()
-            _snackbarMessage.emit("পরিশোধের তথ্য সংরক্ষণ করা হয়েছে")
+            emitMessage(Localization.Key.MSG_DEBT_PAYMENT_SAVED)
         }
     }
 
@@ -1746,7 +1752,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore delete repayment error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit("কিস্তির পেমেন্ট মুছে ফেলা হয়েছে")
+            emitMessage(Localization.Key.MSG_DEBT_REPAYMENT_DELETED)
         }
     }
 
@@ -1769,7 +1775,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore delete loan debt error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit("হিসাব মুছে ফেলা হয়েছে")
+            emitMessage(Localization.Key.MSG_DEBT_DELETED)
         }
     }
 
@@ -1803,7 +1809,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
             }
             markSaved()
             onCreated?.invoke(created)
-            _snackbarMessage.emit(if (_settings.value.language == "bn") "দোকান যুক্ত করা হয়েছে" else "Shop added successfully")
+            emitMessage(Localization.Key.MSG_VENDOR_ADDED)
         }
     }
 
@@ -1818,7 +1824,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore update vendor error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit(if (_settings.value.language == "bn") "দোকানের তথ্য আপডেট করা হয়েছে" else "Shop information updated")
+            emitMessage(Localization.Key.MSG_VENDOR_UPDATED)
         }
     }
 
@@ -1836,7 +1842,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             markSaved()
-            _snackbarMessage.emit(if (_settings.value.language == "bn") "মোবাইল নম্বর আপডেট করা হয়েছে" else "Phone number updated")
+            emitMessage(Localization.Key.MSG_VENDOR_PHONE_UPDATED)
         }
     }
 
@@ -1854,7 +1860,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             markSaved()
-            _snackbarMessage.emit(if (isArchived) "ভেন্ডর আর্কাইভ করা হয়েছে" else "ভেন্ডর সক্রিয় করা হয়েছে")
+            emitMessage(if (isArchived) Localization.Key.MSG_VENDOR_ARCHIVED else Localization.Key.MSG_VENDOR_ACTIVATED)
         }
     }
 
@@ -1885,7 +1891,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             markSaved()
-            _snackbarMessage.emit("বাকিতে ক্রয়ের হিসাব সংরক্ষণ করা হয়েছে")
+            emitMessage(Localization.Key.MSG_SHOP_PURCHASE_SAVED)
         }
     }
 
@@ -1911,7 +1917,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             markSaved()
-            _snackbarMessage.emit("বাকি পরিশোধ সম্পন্ন হয়েছে")
+            emitMessage(Localization.Key.MSG_SHOP_CREDIT_SETTLED)
         }
     }
 
@@ -1951,7 +1957,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore save recurring rule error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit(if (settings.value.language == "bn") "স্বয়ংক্রিয় লেনদেন রুল যুক্ত করা হয়েছে" else "Recurring rule added")
+            emitMessage(Localization.Key.MSG_RECURRING_ADDED)
         }
     }
 
@@ -1994,7 +2000,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore update recurring rule error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit(if (settings.value.language == "bn") "স্বয়ংক্রিয় লেনদেনের নিয়ম আপডেট করা হয়েছে" else "Recurring rule updated")
+            emitMessage(Localization.Key.MSG_RECURRING_UPDATED)
         }
     }
 
@@ -2025,7 +2031,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore delete recurring rule error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit("স্বয়ংক্রিয় লেনদেন রুল মুছে ফেলা হয়েছে")
+            emitMessage(Localization.Key.MSG_RECURRING_DELETED)
         }
     }
 
@@ -2184,12 +2190,12 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 val parsed = CsvExporterImporter.parseCsv(csvContent, user.id, defaultAcc)
                 if (parsed.isNotEmpty()) {
                     hisabRepository.importTransactions(parsed)
-                    _snackbarMessage.emit("${parsed.size} টি লেনদেন সফলভাবে যুক্ত হয়েছে")
+                    emitMessage(Localization.Key.MSG_CSV_IMPORTED, parsed.size)
                 } else {
-                    _snackbarMessage.emit("কোনো সঠিক লেনদেনের তথ্য পাওয়া যায়নি")
+                    emitMessage(Localization.Key.MSG_CSV_NO_VALID_DATA)
                 }
             } catch (e: Exception) {
-                _snackbarMessage.emit("CSV ফাইল পড়তে সমস্যা হয়েছে")
+                emitMessage(Localization.Key.MSG_CSV_READ_ERROR)
             }
         }
     }
@@ -2215,9 +2221,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 hisabRepository.clearAllData(user.id)
                 authRepository.ensureUserDataSeeded(user.id, syncToCloudIfSeeded = false)
                 refreshMonthlyData(user.id)
-                showToast(
-                    if (isBn) "সব হিসাব মুছে ফেলা হয়েছে" else "All data cleared"
-                )
+                emitMessage(Localization.Key.MSG_ALL_DATA_CLEARED)
             }
         }
     }
@@ -2281,10 +2285,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 _updateUiState.value = UpdateUiState.Idle
             } catch (e: Exception) {
-                val isBn = _settings.value.language == "bn"
-                _snackbarMessage.emit(
-                    if (isBn) "আপডেট ডাউনলোড ব্যর্থ হয়েছে: ${e.message}" else "Download failed: ${e.message}"
-                )
+                emitMessage(Localization.Key.MSG_UPDATE_DOWNLOAD_FAILED, detail = e.message)
                 _updateUiState.value = UpdateUiState.Idle
             }
         }

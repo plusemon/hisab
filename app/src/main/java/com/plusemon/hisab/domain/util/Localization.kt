@@ -183,7 +183,75 @@ object Localization {
         BUDGET_BREAKDOWN,
         OVERSPENT,
         EDIT_BUDGET_LIMIT,
-        BUDGET_PERIOD
+        BUDGET_PERIOD,
+        // Action Notifications & Feedback
+        MSG_TRANSACTION_SAVED,
+        MSG_TRANSACTION_SAVE_FAILED,
+        MSG_TRANSACTION_UPDATED,
+        MSG_TRANSACTION_UPDATE_FAILED,
+        MSG_TRANSACTION_DELETED,
+        MSG_TRANSACTION_RESTORED,
+        MSG_ACCOUNT_ADDED,
+        MSG_ACCOUNT_UPDATED,
+        MSG_ACCOUNT_ARCHIVED,
+        MSG_ACCOUNT_RESTORED,
+        MSG_ACCOUNT_DELETE_HAS_TRANSACTIONS,
+        MSG_ACCOUNT_DELETED,
+        MSG_CATEGORY_ADDED,
+        MSG_CATEGORY_UPDATED,
+        MSG_CATEGORY_DELETED,
+        MSG_CATEGORY_ARCHIVED,
+        MSG_BUDGET_SAVED,
+        MSG_BUDGET_DELETED,
+        MSG_GOAL_ADDED,
+        MSG_GOAL_UPDATED,
+        MSG_GOAL_DELETED,
+        MSG_CONTACT_ADDED,
+        MSG_CONTACT_UPDATED,
+        MSG_DEBT_SAVED,
+        MSG_DEBT_PAYMENT_SAVED,
+        MSG_DEBT_REPAYMENT_DELETED,
+        MSG_DEBT_DELETED,
+        MSG_VENDOR_ADDED,
+        MSG_VENDOR_UPDATED,
+        MSG_VENDOR_PHONE_UPDATED,
+        MSG_VENDOR_ARCHIVED,
+        MSG_VENDOR_ACTIVATED,
+        MSG_SHOP_PURCHASE_SAVED,
+        MSG_SHOP_CREDIT_SETTLED,
+        MSG_RECURRING_ADDED,
+        MSG_RECURRING_UPDATED,
+        MSG_RECURRING_DELETED,
+        MSG_CSV_IMPORTED,
+        MSG_CSV_NO_VALID_DATA,
+        MSG_CSV_READ_ERROR,
+        MSG_SYNC_STARTED,
+        MSG_SYNC_COMPLETE,
+        MSG_SYNC_OFFLINE,
+        MSG_SYNC_FINISHED_OFFLINE,
+        MSG_NO_INTERNET_SYNC,
+        MSG_CLOUD_DOWNLOAD_OFFLINE,
+        MSG_RESTORE_SEARCHING,
+        MSG_RESTORE_ACCOUNTS,
+        MSG_RESTORE_CATEGORIES,
+        MSG_RESTORE_TRANSACTIONS,
+        MSG_RESTORE_BUDGETS_GOALS,
+        MSG_RESTORE_DEBTS_SHOPS,
+        MSG_RESTORE_SETTINGS,
+        MSG_RESTORE_COMPLETE,
+        MSG_RESTORE_NOT_FOUND,
+        MSG_RESTORE_FAILED,
+        MSG_PIN_ENABLED,
+        MSG_ACCOUNT_AND_DATA_DELETED,
+        MSG_ALL_DATA_CLEARED,
+        MSG_OPERATION_TIMEOUT,
+        MSG_GENERIC_ERROR,
+        MSG_UPDATE_DOWNLOAD_FAILED,
+        MSG_GOOGLE_SIGN_IN_FAILED,
+        MSG_SHA1_COPIED,
+        MSG_NO_PHONE_IN_CONTACT,
+        MSG_NO_PHONE_NUMBER,
+        MSG_NO_DIALER_APP
     }
 
     private val bnMap: Map<Key, String> = mapOf(
@@ -367,7 +435,74 @@ object Localization {
         Key.BUDGET_BREAKDOWN to "বাজেট বিশ্লেষণ",
         Key.OVERSPENT to "অতিরিক্ত খরচ",
         Key.EDIT_BUDGET_LIMIT to "বাজেট সীমা পরিবর্তন",
-        Key.BUDGET_PERIOD to "সময়কাল"
+        Key.BUDGET_PERIOD to "সময়কাল",
+        Key.MSG_TRANSACTION_SAVED to "লেনদেন সংরক্ষণ করা হয়েছে",
+        Key.MSG_TRANSACTION_SAVE_FAILED to "লেনদেন সংরক্ষণে সমস্যা হয়েছে",
+        Key.MSG_TRANSACTION_UPDATED to "লেনদেন আপডেট করা হয়েছে",
+        Key.MSG_TRANSACTION_UPDATE_FAILED to "আপডেটে সমস্যা হয়েছে",
+        Key.MSG_TRANSACTION_DELETED to "লেনদেন মুছে ফেলা হয়েছে",
+        Key.MSG_TRANSACTION_RESTORED to "লেনদেন পুনরুদ্ধার করা হয়েছে",
+        Key.MSG_ACCOUNT_ADDED to "অ্যাকাউন্ট যোগ করা হয়েছে",
+        Key.MSG_ACCOUNT_UPDATED to "অ্যাকাউন্ট আপডেট করা হয়েছে",
+        Key.MSG_ACCOUNT_ARCHIVED to "অ্যাকাউন্ট আর্কাইভ করা হয়েছে (নিচের 'আর্কাইভ করা অ্যাকাউন্ট' সেকশনে দেখতে পারেন)",
+        Key.MSG_ACCOUNT_RESTORED to "অ্যাকাউন্ট পুনরুদ্ধার করা হয়েছে",
+        Key.MSG_ACCOUNT_DELETE_HAS_TRANSACTIONS to "এই অ্যাকাউন্টে লেনদেনের হিসেব রয়েছে, তাই মুছা যাবে না। আর্কাইভ করতে পারেন।",
+        Key.MSG_ACCOUNT_DELETED to "অ্যাকাউন্ট মুছে ফেলা হয়েছে",
+        Key.MSG_CATEGORY_ADDED to "ক্যাটাগরি যোগ করা হয়েছে",
+        Key.MSG_CATEGORY_UPDATED to "ক্যাটাগরি আপডেট করা হয়েছে",
+        Key.MSG_CATEGORY_DELETED to "ক্যাটাগরি মুছে ফেলা হয়েছে",
+        Key.MSG_CATEGORY_ARCHIVED to "ক্যাটাগরিটিতে লেনদেন থাকায় এটি আর্কাইভ করা হয়েছে",
+        Key.MSG_BUDGET_SAVED to "বাজেট সংরক্ষণ করা হয়েছে",
+        Key.MSG_BUDGET_DELETED to "বাজেট মুছে ফেলা হয়েছে",
+        Key.MSG_GOAL_ADDED to "সঞ্চয় লক্ষ্য যুক্ত করা হয়েছে",
+        Key.MSG_GOAL_UPDATED to "সঞ্চয় আপডেট হয়েছে",
+        Key.MSG_GOAL_DELETED to "সঞ্চয় লক্ষ্য মুছে ফেলা হয়েছে",
+        Key.MSG_CONTACT_ADDED to "কন্টাক্ট যুক্ত করা হয়েছে",
+        Key.MSG_CONTACT_UPDATED to "কন্টাক্টের তথ্য আপডেট করা হয়েছে",
+        Key.MSG_DEBT_SAVED to "ধার/লেনদেন হিসাব সংরক্ষণ করা হয়েছে",
+        Key.MSG_DEBT_PAYMENT_SAVED to "পরিশোধের তথ্য সংরক্ষণ করা হয়েছে",
+        Key.MSG_DEBT_REPAYMENT_DELETED to "কিস্তির পেমেন্ট মুছে ফেলা হয়েছে",
+        Key.MSG_DEBT_DELETED to "হিসাব মুছে ফেলা হয়েছে",
+        Key.MSG_VENDOR_ADDED to "দোকান যুক্ত করা হয়েছে",
+        Key.MSG_VENDOR_UPDATED to "দোকানের তথ্য আপডেট করা হয়েছে",
+        Key.MSG_VENDOR_PHONE_UPDATED to "মোবাইল নম্বর আপডেট করা হয়েছে",
+        Key.MSG_VENDOR_ARCHIVED to "দোকান আর্কাইভ করা হয়েছে",
+        Key.MSG_VENDOR_ACTIVATED to "দোকান সক্রিয় করা হয়েছে",
+        Key.MSG_SHOP_PURCHASE_SAVED to "বাকিতে ক্রয়ের হিসাব সংরক্ষণ করা হয়েছে",
+        Key.MSG_SHOP_CREDIT_SETTLED to "বাকি পরিশোধ সম্পন্ন হয়েছে",
+        Key.MSG_RECURRING_ADDED to "স্বয়ংক্রিয় লেনদেন রুল যুক্ত করা হয়েছে",
+        Key.MSG_RECURRING_UPDATED to "স্বয়ংক্রিয় লেনদেনের নিয়ম আপডেট করা হয়েছে",
+        Key.MSG_RECURRING_DELETED to "স্বয়ংক্রিয় লেনদেন রুল মুছে ফেলা হয়েছে",
+        Key.MSG_CSV_IMPORTED to "%s টি লেনদেন সফলভাবে যুক্ত হয়েছে",
+        Key.MSG_CSV_NO_VALID_DATA to "কোনো সঠিক লেনদেনের তথ্য পাওয়া যায়নি",
+        Key.MSG_CSV_READ_ERROR to "CSV ফাইল পড়তে সমস্যা হয়েছে",
+        Key.MSG_SYNC_STARTED to "ক্লাউড সিঙ্ক শুরু হচ্ছে...",
+        Key.MSG_SYNC_COMPLETE to "ক্লাউড সিঙ্ক সফল হয়েছে (%s টি ডাটা সিঙ্ক হয়েছে)",
+        Key.MSG_SYNC_OFFLINE to "সিঙ্ক সম্পন্ন হয়েছে (অফলাইন মোড)",
+        Key.MSG_SYNC_FINISHED_OFFLINE to "সিঙ্ক শেষ হয়েছে (অফলাইন মোড)",
+        Key.MSG_NO_INTERNET_SYNC to "ইন্টারনেট সংযোগ নেই। অনলাইন হলে ডাটা সিঙ্ক হবে।",
+        Key.MSG_CLOUD_DOWNLOAD_OFFLINE to "ক্লাউড থেকে ডাটা নামানো যায়নি (অফলাইন মোড)",
+        Key.MSG_RESTORE_SEARCHING to "ক্লাউড ব্যাকআপ অনুসন্ধান করা হচ্ছে...",
+        Key.MSG_RESTORE_ACCOUNTS to "অ্যাকাউন্ট ও ব্যালেন্স পুনরুদ্ধার করা হচ্ছে...",
+        Key.MSG_RESTORE_CATEGORIES to "ক্যাটাগরি পুনরুদ্ধার করা হচ্ছে...",
+        Key.MSG_RESTORE_TRANSACTIONS to "লেনদেন পুনরুদ্ধার করা হচ্ছে...",
+        Key.MSG_RESTORE_BUDGETS_GOALS to "বাজেট ও সঞ্চয় লক্ষ্য পুনরুদ্ধার করা হচ্ছে...",
+        Key.MSG_RESTORE_DEBTS_SHOPS to "ধার-দেনা ও দোকান বাকি পুনরুদ্ধার করা হচ্ছে...",
+        Key.MSG_RESTORE_SETTINGS to "সেটিংস ও পছন্দসমূহ প্রয়োগ করা হচ্ছে...",
+        Key.MSG_RESTORE_COMPLETE to "পুনরুদ্ধার সম্পন্ন হয়েছে!",
+        Key.MSG_RESTORE_NOT_FOUND to "কোনো ক্লাউড ব্যাকআপ পাওয়া যায়নি।",
+        Key.MSG_RESTORE_FAILED to "ক্লাউড রিস্টোর সম্পন্ন করা যায়নি",
+        Key.MSG_PIN_ENABLED to "পিন সুরক্ষা চালু হয়েছে",
+        Key.MSG_ACCOUNT_AND_DATA_DELETED to "অ্যাকাউন্ট ও সমস্ত তথ্য সম্পূর্ণভাবে মুছে ফেলা হয়েছে",
+        Key.MSG_ALL_DATA_CLEARED to "সব হিসাব মুছে ফেলা হয়েছে",
+        Key.MSG_OPERATION_TIMEOUT to "অপারেশনের সময় শেষ হয়ে গেছে (%s সেকেন্ড)। অনুগ্রহ করে ইন্টারনেট সংযোগ পরীক্ষা করুন।",
+        Key.MSG_GENERIC_ERROR to "একটি সমস্যা হয়েছে",
+        Key.MSG_UPDATE_DOWNLOAD_FAILED to "আপডেট ডাউনলোড ব্যর্থ হয়েছে",
+        Key.MSG_GOOGLE_SIGN_IN_FAILED to "গুগল সাইন-ইন সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।",
+        Key.MSG_SHA1_COPIED to "SHA-1 ক্লিপবোর্ডে কপি করা হয়েছে!",
+        Key.MSG_NO_PHONE_IN_CONTACT to "এই কন্টাক্টে কোনো ফোন নম্বর পাওয়া যায়নি",
+        Key.MSG_NO_PHONE_NUMBER to "কোনো ফোন নম্বর পাওয়া যায়নি",
+        Key.MSG_NO_DIALER_APP to "কল করার কোনো অ্যাপ পাওয়া যায়নি"
     )
 
     private val enMap: Map<Key, String> = mapOf(
@@ -551,7 +686,74 @@ object Localization {
         Key.BUDGET_BREAKDOWN to "Budget Breakdown",
         Key.OVERSPENT to "Overspent",
         Key.EDIT_BUDGET_LIMIT to "Edit Limit",
-        Key.BUDGET_PERIOD to "Budget Period"
+        Key.BUDGET_PERIOD to "Budget Period",
+        Key.MSG_TRANSACTION_SAVED to "Transaction saved successfully",
+        Key.MSG_TRANSACTION_SAVE_FAILED to "Failed to save transaction",
+        Key.MSG_TRANSACTION_UPDATED to "Transaction updated successfully",
+        Key.MSG_TRANSACTION_UPDATE_FAILED to "Failed to update transaction",
+        Key.MSG_TRANSACTION_DELETED to "Transaction deleted",
+        Key.MSG_TRANSACTION_RESTORED to "Transaction restored",
+        Key.MSG_ACCOUNT_ADDED to "Account added",
+        Key.MSG_ACCOUNT_UPDATED to "Account updated",
+        Key.MSG_ACCOUNT_ARCHIVED to "Account archived (available in Archived Accounts section below)",
+        Key.MSG_ACCOUNT_RESTORED to "Account restored successfully",
+        Key.MSG_ACCOUNT_DELETE_HAS_TRANSACTIONS to "This account has transactions and cannot be deleted. You can archive it instead.",
+        Key.MSG_ACCOUNT_DELETED to "Account deleted",
+        Key.MSG_CATEGORY_ADDED to "Category added",
+        Key.MSG_CATEGORY_UPDATED to "Category updated",
+        Key.MSG_CATEGORY_DELETED to "Category deleted",
+        Key.MSG_CATEGORY_ARCHIVED to "Category archived because it has existing transactions",
+        Key.MSG_BUDGET_SAVED to "Budget saved",
+        Key.MSG_BUDGET_DELETED to "Budget deleted",
+        Key.MSG_GOAL_ADDED to "Savings goal added",
+        Key.MSG_GOAL_UPDATED to "Savings updated",
+        Key.MSG_GOAL_DELETED to "Savings goal deleted",
+        Key.MSG_CONTACT_ADDED to "Contact added",
+        Key.MSG_CONTACT_UPDATED to "Contact information updated",
+        Key.MSG_DEBT_SAVED to "Debt/loan record saved",
+        Key.MSG_DEBT_PAYMENT_SAVED to "Payment recorded",
+        Key.MSG_DEBT_REPAYMENT_DELETED to "Repayment deleted",
+        Key.MSG_DEBT_DELETED to "Record deleted",
+        Key.MSG_VENDOR_ADDED to "Shop added successfully",
+        Key.MSG_VENDOR_UPDATED to "Shop information updated",
+        Key.MSG_VENDOR_PHONE_UPDATED to "Phone number updated",
+        Key.MSG_VENDOR_ARCHIVED to "Shop archived",
+        Key.MSG_VENDOR_ACTIVATED to "Shop restored",
+        Key.MSG_SHOP_PURCHASE_SAVED to "Credit purchase saved",
+        Key.MSG_SHOP_CREDIT_SETTLED to "Shop credit settled",
+        Key.MSG_RECURRING_ADDED to "Recurring rule added",
+        Key.MSG_RECURRING_UPDATED to "Recurring rule updated",
+        Key.MSG_RECURRING_DELETED to "Recurring rule deleted",
+        Key.MSG_CSV_IMPORTED to "%s transactions imported successfully",
+        Key.MSG_CSV_NO_VALID_DATA to "No valid transaction data found",
+        Key.MSG_CSV_READ_ERROR to "Failed to read CSV file",
+        Key.MSG_SYNC_STARTED to "Starting cloud sync...",
+        Key.MSG_SYNC_COMPLETE to "Cloud sync complete (%s records synced)",
+        Key.MSG_SYNC_OFFLINE to "Sync completed (offline mode)",
+        Key.MSG_SYNC_FINISHED_OFFLINE to "Sync finished (offline mode)",
+        Key.MSG_NO_INTERNET_SYNC to "No internet connection. Data will sync when online.",
+        Key.MSG_CLOUD_DOWNLOAD_OFFLINE to "Could not download cloud data (offline mode)",
+        Key.MSG_RESTORE_SEARCHING to "Searching for cloud backup...",
+        Key.MSG_RESTORE_ACCOUNTS to "Restoring accounts and balances...",
+        Key.MSG_RESTORE_CATEGORIES to "Restoring categories...",
+        Key.MSG_RESTORE_TRANSACTIONS to "Restoring transactions...",
+        Key.MSG_RESTORE_BUDGETS_GOALS to "Restoring budgets and savings goals...",
+        Key.MSG_RESTORE_DEBTS_SHOPS to "Restoring loans, debts and shops...",
+        Key.MSG_RESTORE_SETTINGS to "Applying settings and preferences...",
+        Key.MSG_RESTORE_COMPLETE to "Restoration complete!",
+        Key.MSG_RESTORE_NOT_FOUND to "No cloud backup found for this account.",
+        Key.MSG_RESTORE_FAILED to "Cloud restore failed",
+        Key.MSG_PIN_ENABLED to "PIN lock enabled",
+        Key.MSG_ACCOUNT_AND_DATA_DELETED to "Account and all data have been completely deleted",
+        Key.MSG_ALL_DATA_CLEARED to "All data cleared",
+        Key.MSG_OPERATION_TIMEOUT to "Operation timed out after %s seconds. Please check your internet connection.",
+        Key.MSG_GENERIC_ERROR to "An error occurred",
+        Key.MSG_UPDATE_DOWNLOAD_FAILED to "Download failed",
+        Key.MSG_GOOGLE_SIGN_IN_FAILED to "Failed to sign in with Google. Please try again.",
+        Key.MSG_SHA1_COPIED to "SHA-1 copied to clipboard!",
+        Key.MSG_NO_PHONE_IN_CONTACT to "No phone numbers found in this contact",
+        Key.MSG_NO_PHONE_NUMBER to "No phone number available",
+        Key.MSG_NO_DIALER_APP to "No phone dialer application found"
     )
 
     fun getString(key: Key, isBangla: Boolean): String {
@@ -559,6 +761,39 @@ object Localization {
             bnMap[key] ?: enMap[key] ?: key.name
         } else {
             enMap[key] ?: bnMap[key] ?: key.name
+        }
+    }
+
+    fun format(key: Key, isBangla: Boolean, vararg args: Any): String {
+        val template = getString(key, isBangla)
+        if (args.isEmpty()) return template
+        val formattedArgs = args.map { arg ->
+            if (isBangla && arg is Number) Formatters.toBanglaDigits(arg.toString()) else arg.toString()
+        }.toTypedArray()
+        return try {
+            String.format(java.util.Locale.US, template, *formattedArgs)
+        } catch (_: Exception) {
+            template
+        }
+    }
+}
+
+sealed class UiMessage {
+    data class Resource(
+        val key: Localization.Key,
+        val args: List<Any> = emptyList(),
+        val detail: String? = null
+    ) : UiMessage()
+
+    data class Text(val text: String) : UiMessage()
+
+    fun resolve(isBangla: Boolean): String {
+        return when (this) {
+            is Text -> text
+            is Resource -> {
+                val base = Localization.format(key, isBangla, *args.toTypedArray())
+                if (!detail.isNullOrBlank()) "$base: $detail" else base
+            }
         }
     }
 }

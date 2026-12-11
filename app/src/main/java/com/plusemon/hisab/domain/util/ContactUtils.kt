@@ -590,7 +590,7 @@ object ContactUtils {
         if (cleanNumber.isBlank()) {
             Toast.makeText(
                 context,
-                if (isBangla) "কোনো ফোন নম্বর পাওয়া যায়নি" else "No phone number available",
+                Localization.getString(Localization.Key.MSG_NO_PHONE_NUMBER, isBangla),
                 Toast.LENGTH_SHORT
             ).show()
             return
@@ -605,7 +605,7 @@ object ContactUtils {
         } catch (e: Exception) {
             Toast.makeText(
                 context,
-                if (isBangla) "কল করার কোনো অ্যাপ পাওয়া যায়নি" else "No phone dialer application found",
+                Localization.getString(Localization.Key.MSG_NO_DIALER_APP, isBangla),
                 Toast.LENGTH_SHORT
             ).show()
         }

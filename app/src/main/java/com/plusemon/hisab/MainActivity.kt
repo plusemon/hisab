@@ -99,10 +99,11 @@ class MainActivity : ComponentActivity() {
 
             HisabTheme(darkTheme = isDarkTheme) {
                 val snackbarHostState = remember { SnackbarHostState() }
+                val currentIsBn by androidx.compose.runtime.rememberUpdatedState(settings.language == "bn")
 
                 LaunchedEffect(Unit) {
-                    viewModel.snackbarMessage.collectLatest { message ->
-                        snackbarHostState.showSnackbar(message)
+                    viewModel.snackbarMessage.collectLatest { uiMessage ->
+                        snackbarHostState.showSnackbar(uiMessage.resolve(currentIsBn))
                     }
                 }
 

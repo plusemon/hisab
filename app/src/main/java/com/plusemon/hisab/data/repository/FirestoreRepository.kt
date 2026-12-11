@@ -1913,17 +1913,28 @@ class FirestoreRepositoryImpl(
 
             onProgress?.invoke("Applying settings and preferences...", 0.94f)
 
-            // 13. Restore User Settings
+            // 13. Restore User Settings (preserve device-local UI language/theme preferences)
             var settingsRestored = false
             restoredSettingsObj?.let { restoredSettings ->
                 try {
-                    settingsDao.insertOrUpdate(restoredSettings)
                     val prefs = context.getSharedPreferences("hisab_settings_prefs", Context.MODE_PRIVATE)
+                    val localLang = prefs.getString("language", null)
+                    val localNumeral = prefs.getString("numeral_system", null)
+                    val hasLocalDark = prefs.contains("is_dark_mode")
+                    val hasLocalSysTheme = prefs.contains("use_system_theme")
+
+                    val mergedSettings = restoredSettings.copy(
+                        language = localLang ?: restoredSettings.language,
+                        numeralSystem = localNumeral ?: restoredSettings.numeralSystem,
+                        isDarkMode = if (hasLocalDark) prefs.getBoolean("is_dark_mode", restoredSettings.isDarkMode) else restoredSettings.isDarkMode,
+                        useSystemTheme = if (hasLocalSysTheme) prefs.getBoolean("use_system_theme", restoredSettings.useSystemTheme) else restoredSettings.useSystemTheme
+                    )
+                    settingsDao.insertOrUpdate(mergedSettings)
                     prefs.edit()
-                        .putString("language", restoredSettings.language)
-                        .putString("numeral_system", restoredSettings.numeralSystem)
-                        .putBoolean("is_dark_mode", restoredSettings.isDarkMode)
-                        .putBoolean("use_system_theme", restoredSettings.useSystemTheme)
+                        .putString("language", mergedSettings.language)
+                        .putString("numeral_system", mergedSettings.numeralSystem)
+                        .putBoolean("is_dark_mode", mergedSettings.isDarkMode)
+                        .putBoolean("use_system_theme", mergedSettings.useSystemTheme)
                         .apply()
                     settingsRestored = true
                 } catch (e: Exception) {
@@ -2982,17 +2993,18 @@ class FirestoreRepositoryImpl(
             }
 
             val local = settingsDao.getSettingsDirect(userId)
+            val prefs = context.getSharedPreferences("hisab_settings_prefs", Context.MODE_PRIVATE)
             if (settingsDoc != null && settingsDoc.exists()) {
-                val lang = settingsDoc.safeString("language") ?: local?.language ?: "bn"
-                val numeral = settingsDoc.safeString("numeralSystem") ?: local?.numeralSystem ?: "bn"
+                val lang = prefs.getString("language", null) ?: local?.language ?: settingsDoc.safeString("language") ?: "bn"
+                val numeral = prefs.getString("numeral_system", null) ?: local?.numeralSystem ?: settingsDoc.safeString("numeralSystem") ?: "bn"
                 val currency = settingsDoc.safeString("defaultCurrency") ?: local?.defaultCurrency ?: "BDT"
                 val symbol = settingsDoc.safeString("currencySymbol") ?: local?.currencySymbol ?: "৳"
                 val hideBal = settingsDoc.safeBoolean("hideBalances") ?: local?.hideBalances ?: false
                 val pinEn = settingsDoc.safeBoolean("pinEnabled") ?: local?.pinEnabled ?: false
                 val pin = settingsDoc.safeString("pinCode") ?: local?.pinCode ?: ""
                 val dailyReminder = settingsDoc.safeBoolean("dailyReminderEnabled") ?: local?.dailyReminderEnabled ?: true
-                val dark = settingsDoc.safeBoolean("isDarkMode") ?: local?.isDarkMode ?: false
-                val systemTheme = settingsDoc.safeBoolean("useSystemTheme") ?: local?.useSystemTheme ?: true
+                val dark = if (prefs.contains("is_dark_mode")) prefs.getBoolean("is_dark_mode", false) else (settingsDoc.safeBoolean("isDarkMode") ?: local?.isDarkMode ?: false)
+                val systemTheme = if (prefs.contains("use_system_theme")) prefs.getBoolean("use_system_theme", true) else (settingsDoc.safeBoolean("useSystemTheme") ?: local?.useSystemTheme ?: true)
 
                 val updatedSettings = UserSettings(
                     userId = userId,
@@ -3009,7 +3021,6 @@ class FirestoreRepositoryImpl(
                 )
                 settingsDao.insertOrUpdate(updatedSettings)
 
-                val prefs = context.getSharedPreferences("hisab_settings_prefs", Context.MODE_PRIVATE)
                 prefs.edit()
                     .putString("language", lang)
                     .putString("numeral_system", numeral)

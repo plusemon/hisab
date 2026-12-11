@@ -446,6 +446,44 @@ class ExampleRobolectricTest {
     assertEquals(false, offlineEn.isLoading)
     assertEquals("Offline", offlineEn.shortLabel)
   }
+
+  @Test
+  fun `all action notification keys have non-empty bilingual translations`() {
+    val msgKeys = com.plusemon.hisab.domain.util.Localization.Key.values().filter {
+      it.name.startsWith("MSG_")
+    }
+    assertTrue(msgKeys.isNotEmpty())
+    for (key in msgKeys) {
+      val bn = com.plusemon.hisab.domain.util.Localization.getString(key, isBangla = true)
+      val en = com.plusemon.hisab.domain.util.Localization.getString(key, isBangla = false)
+      assertTrue("Missing Bangla translation for $key", bn.isNotBlank() && bn != key.name)
+      assertTrue("Missing English translation for $key", en.isNotBlank() && en != key.name)
+      assertTrue("Bangla and English should differ for $key", bn != en)
+    }
+  }
+
+  @Test
+  fun `ui message resolves dynamically according to active language`() {
+    val deletedMsg = com.plusemon.hisab.domain.util.UiMessage.Resource(
+      com.plusemon.hisab.domain.util.Localization.Key.MSG_TRANSACTION_DELETED
+    )
+    assertEquals("Transaction deleted", deletedMsg.resolve(isBangla = false))
+    assertEquals("লেনদেন মুছে ফেলা হয়েছে", deletedMsg.resolve(isBangla = true))
+
+    val csvMsg = com.plusemon.hisab.domain.util.UiMessage.Resource(
+      com.plusemon.hisab.domain.util.Localization.Key.MSG_CSV_IMPORTED,
+      args = listOf(12)
+    )
+    assertEquals("12 transactions imported successfully", csvMsg.resolve(isBangla = false))
+    assertEquals("১২ টি লেনদেন সফলভাবে যুক্ত হয়েছে", csvMsg.resolve(isBangla = true))
+
+    val errMsg = com.plusemon.hisab.domain.util.UiMessage.Resource(
+      com.plusemon.hisab.domain.util.Localization.Key.MSG_TRANSACTION_SAVE_FAILED,
+      detail = "Timeout"
+    )
+    assertEquals("Failed to save transaction: Timeout", errMsg.resolve(isBangla = false))
+    assertEquals("লেনদেন সংরক্ষণে সমস্যা হয়েছে: Timeout", errMsg.resolve(isBangla = true))
+  }
 }
 
 

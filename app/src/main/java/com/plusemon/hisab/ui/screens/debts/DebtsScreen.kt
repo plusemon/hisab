@@ -1394,7 +1394,7 @@ fun EditContactPhoneDialog(
             phones.isEmpty() -> {
                 Toast.makeText(
                     context,
-                    if (isBangla) "এই কন্টাক্টে কোনো ফোন নম্বর পাওয়া যায়নি" else "No phone numbers found in this contact",
+                    Localization.getString(Localization.Key.MSG_NO_PHONE_IN_CONTACT, isBangla),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -4187,7 +4187,7 @@ fun AddLoanEntryBottomSheet(
             phones.isEmpty() -> {
                 Toast.makeText(
                     context,
-                    if (isBangla) "এই কন্টাক্টে কোনো ফোন নম্বর পাওয়া যায়নি" else "No phone numbers found in this contact",
+                    Localization.getString(Localization.Key.MSG_NO_PHONE_IN_CONTACT, isBangla),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -4860,7 +4860,7 @@ fun AddShopCreditBottomSheet(
             phones.isEmpty() -> {
                 Toast.makeText(
                     context,
-                    if (isBangla) "এই কন্টাক্টে কোনো ফোন নম্বর পাওয়া যায়নি" else "No phone numbers found in this contact",
+                    Localization.getString(Localization.Key.MSG_NO_PHONE_IN_CONTACT, isBangla),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -5540,7 +5540,7 @@ fun AddNewVendorBottomSheet(
             phones.isEmpty() -> {
                 Toast.makeText(
                     context,
-                    if (isBangla) "এই কন্টাক্টে কোনো ফোন নম্বর পাওয়া যায়নি" else "No phone numbers found in this contact",
+                    Localization.getString(Localization.Key.MSG_NO_PHONE_IN_CONTACT, isBangla),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -5850,7 +5850,7 @@ fun EditVendorPhoneDialog(
             phones.isEmpty() -> {
                 Toast.makeText(
                     context,
-                    if (isBangla) "এই কন্টাক্টে কোনো ফোন নম্বর পাওয়া যায়নি" else "No phone numbers found in this contact",
+                    Localization.getString(Localization.Key.MSG_NO_PHONE_IN_CONTACT, isBangla),
                     Toast.LENGTH_SHORT
                 ).show()
             }

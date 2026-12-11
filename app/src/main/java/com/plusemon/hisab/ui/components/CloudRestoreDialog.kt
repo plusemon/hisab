@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.plusemon.hisab.data.repository.CloudRestoreSummary
 import com.plusemon.hisab.domain.util.Formatters
+import com.plusemon.hisab.domain.util.Localization
 import com.plusemon.hisab.ui.viewmodel.HisabViewModel
 import com.plusemon.hisab.ui.viewmodel.RestoreUiState
 
@@ -215,8 +216,9 @@ fun CloudRestoreDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val resolvedStepText = state.stepKey?.let { Localization.getString(it, isBn) } ?: state.step
                             AnimatedContent(
-                                targetState = state.step,
+                                targetState = resolvedStepText,
                                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                                 label = "restore_step_text",
                                 modifier = Modifier.weight(1f)
@@ -299,8 +301,12 @@ fun CloudRestoreDialog(
                     }
 
                     is RestoreUiState.Error -> {
+                        val resolvedError = state.messageKey?.let { key ->
+                            val base = Localization.getString(key, isBn)
+                            if (!state.detail.isNullOrBlank()) "$base: ${state.detail}" else base
+                        } ?: state.message
                         Text(
-                            text = state.message,
+                            text = resolvedError,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
