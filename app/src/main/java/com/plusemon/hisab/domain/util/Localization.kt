@@ -178,7 +178,12 @@ object Localization {
         TRANSACTION_PREVIEW,
         TRANSACTION_SUMMARY,
         ATTACHED_RECEIPT,
-        CONFIRMATION_NOTICE
+        CONFIRMATION_NOTICE,
+        BUDGET_DETAILS,
+        BUDGET_BREAKDOWN,
+        OVERSPENT,
+        EDIT_BUDGET_LIMIT,
+        BUDGET_PERIOD
     }
 
     private val bnMap: Map<Key, String> = mapOf(
@@ -357,7 +362,12 @@ object Localization {
         Key.TRANSACTION_PREVIEW to "লেনদেন পূর্বরূপ",
         Key.TRANSACTION_SUMMARY to "লেনদেনের সারাংশ",
         Key.ATTACHED_RECEIPT to "সংযুক্ত রসিদ",
-        Key.CONFIRMATION_NOTICE to "লেনদেনটি সংরক্ষণ করতে নিচের বাটনে ট্যাপ করুন। পরিবর্তন করতে চাইলে 'আগের ধাপ' বাটনে চাপুন।"
+        Key.CONFIRMATION_NOTICE to "লেনদেনটি সংরক্ষণ করতে নিচের বাটনে ট্যাপ করুন। পরিবর্তন করতে চাইলে 'আগের ধাপ' বাটনে চাপুন।",
+        Key.BUDGET_DETAILS to "বাজেটের বিস্তারিত",
+        Key.BUDGET_BREAKDOWN to "বাজেট বিশ্লেষণ",
+        Key.OVERSPENT to "অতিরিক্ত খরচ",
+        Key.EDIT_BUDGET_LIMIT to "বাজেট সীমা পরিবর্তন",
+        Key.BUDGET_PERIOD to "সময়কাল"
     )
 
     private val enMap: Map<Key, String> = mapOf(
@@ -536,7 +546,12 @@ object Localization {
         Key.TRANSACTION_PREVIEW to "Transaction Preview",
         Key.TRANSACTION_SUMMARY to "Transaction Summary",
         Key.ATTACHED_RECEIPT to "Attached Receipt",
-        Key.CONFIRMATION_NOTICE to "Tap 'Confirm & Save' to record this transaction, or 'Back' to make changes."
+        Key.CONFIRMATION_NOTICE to "Tap 'Confirm & Save' to record this transaction, or 'Back' to make changes.",
+        Key.BUDGET_DETAILS to "Budget Details",
+        Key.BUDGET_BREAKDOWN to "Budget Breakdown",
+        Key.OVERSPENT to "Overspent",
+        Key.EDIT_BUDGET_LIMIT to "Edit Limit",
+        Key.BUDGET_PERIOD to "Budget Period"
     )
 
     fun getString(key: Key, isBangla: Boolean): String {

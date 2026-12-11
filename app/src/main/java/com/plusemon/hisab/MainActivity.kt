@@ -62,6 +62,8 @@ import com.plusemon.hisab.ui.components.UpdateDialog
 import com.plusemon.hisab.ui.navigation.Screen
 import com.plusemon.hisab.ui.screens.accounts.AccountsScreen
 import com.plusemon.hisab.ui.screens.auth.AuthScreen
+import com.plusemon.hisab.ui.screens.budgets.BudgetDetailScreen
+import com.plusemon.hisab.ui.screens.budgets.BudgetDetailTarget
 import com.plusemon.hisab.ui.screens.budgets.BudgetsAndGoalsScreen
 import com.plusemon.hisab.ui.screens.categories.ManageCategoriesScreen
 import com.plusemon.hisab.ui.screens.dashboard.DashboardScreen
@@ -197,6 +199,7 @@ fun HisabMainApp(
 
     var currentSubscreen by remember { mutableStateOf<String?>(null) }
     var selectedTransactionForEdit by remember { mutableStateOf<TransactionWithDetails?>(null) }
+    var selectedBudgetTarget by remember { mutableStateOf<BudgetDetailTarget?>(null) }
     var initialTransactionType by remember { mutableStateOf(TransactionType.EXPENSE) }
     var isDebtDetailActive by remember { mutableStateOf(false) }
     var activeCategoryFilterForTransactions by remember { mutableStateOf<Long?>(null) }
@@ -260,6 +263,7 @@ fun HisabMainApp(
     BackHandler(enabled = isSubscreen) {
         currentSubscreen = null
         selectedTransactionForEdit = null
+        selectedBudgetTarget = null
     }
 
     // Handle Back Press on Main Tabs: Return to Dashboard if on another tab and not in child detail
@@ -321,6 +325,7 @@ fun HisabMainApp(
                         val targetIndex = mainRoutes.indexOf(route)
                         if (targetIndex >= 0) {
                             currentSubscreen = null
+                            selectedBudgetTarget = null
                             coroutineScope.launch {
                                 pagerState.animateScrollToPage(targetIndex)
                             }
@@ -420,6 +425,24 @@ fun HisabMainApp(
                             )
                         }
 
+                        Screen.BudgetDetail.route -> {
+                            val target = selectedBudgetTarget
+                            if (target != null) {
+                                BudgetDetailScreen(
+                                    viewModel = viewModel,
+                                    target = target,
+                                    onNavigateBack = {
+                                        currentSubscreen = null
+                                        selectedBudgetTarget = null
+                                    }
+                                )
+                            } else {
+                                LaunchedEffect(Unit) {
+                                    currentSubscreen = null
+                                }
+                            }
+                        }
+
                         Screen.Settings.route -> {
                             LaunchedEffect(Unit) {
                                 currentSubscreen = null
@@ -482,7 +505,11 @@ fun HisabMainApp(
 
                         2 -> {
                             BudgetsAndGoalsScreen(
-                                viewModel = viewModel
+                                viewModel = viewModel,
+                                onBudgetClick = { target ->
+                                    selectedBudgetTarget = target
+                                    currentSubscreen = Screen.BudgetDetail.route
+                                }
                             )
                         }
 

@@ -105,6 +105,7 @@ import java.util.TimeZone
 fun AddTransactionBottomSheet(
     viewModel: HisabViewModel,
     initialType: TransactionType = TransactionType.EXPENSE,
+    initialCategoryId: Long? = null,
     onDismiss: () -> Unit
 ) {
     val settings by viewModel.settings.collectAsState()
@@ -134,7 +135,7 @@ fun AddTransactionBottomSheet(
     var selectedToAccountId by remember {
         mutableStateOf(availableAccounts.getOrNull(1)?.id ?: availableAccounts.firstOrNull()?.id ?: 0L)
     }
-    var selectedExpenseCategoryId by remember { mutableStateOf<Long?>(null) }
+    var selectedExpenseCategoryId by remember(initialCategoryId) { mutableStateOf(initialCategoryId) }
     var selectedIncomeCategoryId by remember { mutableStateOf<Long?>(null) }
 
     // Seed data check
@@ -155,9 +156,11 @@ fun AddTransactionBottomSheet(
     }
 
     // Default category selections
-    LaunchedEffect(categories) {
+    LaunchedEffect(categories, initialCategoryId) {
         val expenseCats = categories.filter { it.type == TransactionType.EXPENSE }
-        if (selectedExpenseCategoryId == null || expenseCats.none { it.id == selectedExpenseCategoryId }) {
+        if (initialCategoryId != null && expenseCats.any { it.id == initialCategoryId }) {
+            selectedExpenseCategoryId = initialCategoryId
+        } else if (selectedExpenseCategoryId == null || expenseCats.none { it.id == selectedExpenseCategoryId }) {
             selectedExpenseCategoryId = expenseCats.firstOrNull()?.id
         }
         val incomeCats = categories.filter { it.type == TransactionType.INCOME }

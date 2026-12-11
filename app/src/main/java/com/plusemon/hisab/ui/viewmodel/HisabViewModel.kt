@@ -1498,8 +1498,9 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
     // BUDGETS ACTIONS
     // -------------------------------------------------------------
 
-    fun saveBudget(categoryId: Long?, limitAmount: Double, monthYear: String = Formatters.getCurrentMonthYear()) {
+    fun saveBudget(categoryId: Long?, limitAmount: Double, monthYear: String = _selectedMonth.value.toMonthYearString()) {
         val user = currentUser.value ?: return
+        val isBn = _settings.value.language == "bn"
         viewModelScope.launch {
             markSaving()
             val existing = _budgets.value.firstOrNull { it.categoryId == categoryId && it.monthYear == monthYear }
@@ -1518,12 +1519,13 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore save budget error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit("বাজেট সংরক্ষণ করা হয়েছে")
+            _snackbarMessage.emit(if (isBn) "বাজেট সংরক্ষণ করা হয়েছে" else "Budget saved")
         }
     }
 
     fun deleteBudget(budgetId: Long) {
         val user = currentUser.value ?: return
+        val isBn = _settings.value.language == "bn"
         viewModelScope.launch {
             markSaving()
             hisabRepository.deleteBudget(budgetId, user.id)
@@ -1533,7 +1535,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.w("HisabViewModel", "Firestore delete budget error: ${e.message}")
             }
             markSaved()
-            _snackbarMessage.emit("বাজেট মুছে ফেলা হয়েছে")
+            _snackbarMessage.emit(if (isBn) "বাজেট মুছে ফেলা হয়েছে" else "Budget deleted")
         }
     }
 

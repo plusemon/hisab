@@ -116,6 +116,7 @@ import com.plusemon.hisab.ui.viewmodel.HisabViewModel
 @Composable
 fun BudgetsAndGoalsScreen(
     viewModel: HisabViewModel,
+    onBudgetClick: (BudgetDetailTarget) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val settings by viewModel.settings.collectAsState()
@@ -320,6 +321,7 @@ fun BudgetsAndGoalsScreen(
                                     useBnDigits = useBnDigits,
                                     hideBalances = hideBalances,
                                     currSymbol = currSymbol,
+                                    onClick = { onBudgetClick(BudgetDetailTarget.Overall) },
                                     onDelete = { budgetToDelete = overallBudgetProgress }
                                 )
                             }
@@ -360,6 +362,7 @@ fun BudgetsAndGoalsScreen(
                                     useBnDigits = useBnDigits,
                                     hideBalances = hideBalances,
                                     currSymbol = currSymbol,
+                                    onClick = { onBudgetClick(BudgetDetailTarget.CategoryBudget(item.category.id)) },
                                     onDelete = { budgetToDelete = item }
                                 )
                             }
@@ -416,6 +419,7 @@ fun OverallBudgetCard(
     useBnDigits: Boolean,
     hideBalances: Boolean,
     currSymbol: String,
+    onClick: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
 ) {
     val statusColor = when (progress.status) {
@@ -425,7 +429,11 @@ fun OverallBudgetCard(
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .testTag("overall_budget_card"),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -545,6 +553,7 @@ fun CategoryBudgetProgressItem(
     useBnDigits: Boolean,
     hideBalances: Boolean,
     currSymbol: String,
+    onClick: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
 ) {
     val statusColor = when (progress.status) {
@@ -554,7 +563,11 @@ fun CategoryBudgetProgressItem(
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .testTag("category_budget_card_${progress.category.id}"),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -789,15 +802,31 @@ fun AddEditBudgetBottomSheet(
     categories: List<Category>,
     isBangla: Boolean,
     currencySymbol: String = "৳",
+    initialCategoryId: Long? = null,
+    initialLimit: Double? = null,
+    isEditing: Boolean = false,
+    isOverallBudget: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (categoryId: Long?, limit: Double) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val sheetPagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
+    val sheetPagerState = rememberPagerState(
+        initialPage = if (isOverallBudget) 1 else 0,
+        pageCount = { 2 }
+    )
     val coroutineScope = rememberCoroutineScope()
 
-    var selectedCategoryId by remember { mutableStateOf<Long?>(categories.firstOrNull()?.id) }
-    var limitText by remember { mutableStateOf("") }
+    var selectedCategoryId by remember(initialCategoryId, categories) {
+        mutableStateOf<Long?>(initialCategoryId ?: categories.firstOrNull()?.id)
+    }
+    val formattedInitialLimit = remember(initialLimit) {
+        if (initialLimit != null && initialLimit > 0.0) {
+            if (initialLimit % 1.0 == 0.0) initialLimit.toLong().toString() else initialLimit.toString()
+        } else {
+            ""
+        }
+    }
+    var limitText by remember(formattedInitialLimit) { mutableStateOf(formattedInitialLimit) }
 
     val quickAmounts = listOf(1000, 2000, 5000, 10000, 20000)
 
@@ -824,15 +853,20 @@ fun AddEditBudgetBottomSheet(
             ) {
                 Column {
                     Text(
-                        text = Localization.getString(Localization.Key.MONTHLY_BUDGET, isBangla),
+                        text = if (isEditing)
+                            Localization.getString(Localization.Key.EDIT_BUDGET_LIMIT, isBangla)
+                        else
+                            Localization.getString(Localization.Key.MONTHLY_BUDGET, isBangla),
                         style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                         fontWeight = FontWeight.Bold
                     )
-                    Text(
-                        text = if (isBangla) "মোড পরিবর্তন করতে ডানে/বামে সোয়াইপ করুন" else "Swipe left / right to change modes",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (!isEditing) {
+                        Text(
+                            text = if (isBangla) "মোড পরিবর্তন করতে ডানে/বামে সোয়াইপ করুন" else "Swipe left / right to change modes",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 IconButton(
                     onClick = onDismiss,
@@ -844,68 +878,70 @@ fun AddEditBudgetBottomSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Segmented toggle control buttons connected dynamically to sheetPagerState
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = sheetPagerState.currentPage == 0,
-                    onClick = {
-                        coroutineScope.launch {
-                            sheetPagerState.animateScrollToPage(0)
-                        }
-                    },
-                    label = {
-                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = if (isBangla) "ক্যাটাগরি বাজেট" else "Category Budget",
-                                fontWeight = if (sheetPagerState.currentPage == 0) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-                    },
+            // Segmented toggle control buttons (hidden when editing a specific existing budget)
+            if (!isEditing) {
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .testTag("budget_tab_category"),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = sheetPagerState.currentPage == 0,
+                        onClick = {
+                            coroutineScope.launch {
+                                sheetPagerState.animateScrollToPage(0)
+                            }
+                        },
+                        label = {
+                            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = if (isBangla) "ক্যাটাগরি বাজেট" else "Category Budget",
+                                    fontWeight = if (sheetPagerState.currentPage == 0) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("budget_tab_category"),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     )
-                )
 
-                FilterChip(
-                    selected = sheetPagerState.currentPage == 1,
-                    onClick = {
-                        coroutineScope.launch {
-                            sheetPagerState.animateScrollToPage(1)
-                        }
-                    },
-                    label = {
-                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = if (isBangla) "মোট বাজেট" else "Overall Budget",
-                                fontWeight = if (sheetPagerState.currentPage == 1) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("budget_tab_overall"),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    FilterChip(
+                        selected = sheetPagerState.currentPage == 1,
+                        onClick = {
+                            coroutineScope.launch {
+                                sheetPagerState.animateScrollToPage(1)
+                            }
+                        },
+                        label = {
+                            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = if (isBangla) "মোট বাজেট" else "Overall Budget",
+                                    fontWeight = if (sheetPagerState.currentPage == 1) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("budget_tab_overall"),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     )
-                )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Inner HorizontalPager with userScrollEnabled = true for swipe gestures
+            // Inner HorizontalPager with userScrollEnabled = !isEditing
             HorizontalPager(
                 state = sheetPagerState,
-                userScrollEnabled = true,
+                userScrollEnabled = !isEditing,
                 modifier = Modifier.fillMaxWidth()
             ) { page ->
                 Column(
@@ -916,7 +952,7 @@ fun AddEditBudgetBottomSheet(
                         .padding(bottom = 16.dp)
                 ) {
                     if (page == 0) {
-                        // Page 0: "ক্যাটাগরি বাজেট" form (Dropdown for category selection + amount input)
+                        // Page 0: "ক্যাটাগরি বাজেট" form
                         Text(
                             text = Localization.getString(Localization.Key.CATEGORY, isBangla),
                             style = MaterialTheme.typography.labelMedium,
@@ -925,51 +961,81 @@ fun AddEditBudgetBottomSheet(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         if (categories.isNotEmpty()) {
-                            var expanded by remember { mutableStateOf(false) }
                             val currentCat = categories.firstOrNull { it.id == selectedCategoryId } ?: categories.first()
 
-                            ExposedDropdownMenuBox(
-                                expanded = expanded,
-                                onExpandedChange = { expanded = !expanded }
-                            ) {
-                                OutlinedTextField(
-                                    value = currentCat.localizedName(isBangla),
-                                    onValueChange = {},
-                                    readOnly = true,
-                                    leadingIcon = {
+                            if (isEditing) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         CategoryIconBadge(
                                             iconName = currentCat.iconName,
                                             colorHex = currentCat.colorHex,
-                                            size = 32.dp,
+                                            size = 34.dp,
                                             iconSize = 18.dp
                                         )
-                                    },
-                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                                    modifier = Modifier
-                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                                        .fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                ExposedDropdownMenu(
-                                    expanded = expanded,
-                                    onDismissRequest = { expanded = false }
-                                ) {
-                                    categories.forEach { cat ->
-                                        DropdownMenuItem(
-                                            text = { Text(cat.localizedName(isBangla), fontWeight = FontWeight.Medium) },
-                                            leadingIcon = {
-                                                CategoryIconBadge(
-                                                    iconName = cat.iconName,
-                                                    colorHex = cat.colorHex,
-                                                    size = 28.dp,
-                                                    iconSize = 16.dp
-                                                )
-                                            },
-                                            onClick = {
-                                                selectedCategoryId = cat.id
-                                                expanded = false
-                                            }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Text(
+                                            text = currentCat.localizedName(isBangla),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
                                         )
+                                    }
+                                }
+                            } else {
+                                var expanded by remember { mutableStateOf(false) }
+
+                                ExposedDropdownMenuBox(
+                                    expanded = expanded,
+                                    onExpandedChange = { expanded = !expanded }
+                                ) {
+                                    OutlinedTextField(
+                                        value = currentCat.localizedName(isBangla),
+                                        onValueChange = {},
+                                        readOnly = true,
+                                        leadingIcon = {
+                                            CategoryIconBadge(
+                                                iconName = currentCat.iconName,
+                                                colorHex = currentCat.colorHex,
+                                                size = 32.dp,
+                                                iconSize = 18.dp
+                                            )
+                                        },
+                                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                                        modifier = Modifier
+                                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                            .fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    ExposedDropdownMenu(
+                                        expanded = expanded,
+                                        onDismissRequest = { expanded = false }
+                                    ) {
+                                        categories.forEach { cat ->
+                                            DropdownMenuItem(
+                                                text = { Text(cat.localizedName(isBangla), fontWeight = FontWeight.Medium) },
+                                                leadingIcon = {
+                                                    CategoryIconBadge(
+                                                        iconName = cat.iconName,
+                                                        colorHex = cat.colorHex,
+                                                        size = 28.dp,
+                                                        iconSize = 16.dp
+                                                    )
+                                                },
+                                                onClick = {
+                                                    selectedCategoryId = cat.id
+                                                    expanded = false
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
