@@ -794,6 +794,7 @@ class FirestoreRepositoryImpl(
                 "isSettled" to debt.isSettled,
                 "createdAt" to debt.createdAt,
                 "transactionId" to debt.transactionId,
+                "isRecordOnly" to debt.isRecordOnly,
                 "updatedAt" to System.currentTimeMillis()
             )
             firestore.collection(COLLECTION_USERS)
@@ -1469,6 +1470,7 @@ class FirestoreRepositoryImpl(
                         val isSettled = doc.safeBoolean("isSettled") ?: false
                         val createdAt = doc.safeLong("createdAt") ?: System.currentTimeMillis()
                         val transactionId = doc.safeLong("transactionId")
+                        val isRecordOnly = doc.safeBoolean("isRecordOnly") ?: false
                         if (!debtsMap.containsKey(id)) {
                             debtsMap[id] = LoanDebt(
                                 id = id,
@@ -1484,7 +1486,8 @@ class FirestoreRepositoryImpl(
                                 phone = phone,
                                 isSettled = isSettled,
                                 createdAt = createdAt,
-                                transactionId = transactionId
+                                transactionId = transactionId,
+                                isRecordOnly = isRecordOnly
                             )
                         }
                     }
@@ -2504,6 +2507,7 @@ class FirestoreRepositoryImpl(
                         val isSettled = doc.safeBoolean("isSettled") ?: false
                         val createdAt = doc.safeLong("createdAt") ?: System.currentTimeMillis()
                         val transactionId = doc.safeLong("transactionId")
+                        val isRecordOnly = doc.safeBoolean("isRecordOnly") ?: false
                         if (!remoteDebtsMap.containsKey(id)) {
                             remoteDebtsMap[id] = LoanDebt(
                                 id = id,
@@ -2519,7 +2523,8 @@ class FirestoreRepositoryImpl(
                                 phone = phone,
                                 isSettled = isSettled,
                                 createdAt = createdAt,
-                                transactionId = transactionId
+                                transactionId = transactionId,
+                                isRecordOnly = isRecordOnly
                             )
                         }
                     }
@@ -2565,6 +2570,7 @@ class FirestoreRepositoryImpl(
                             "isSettled" to d.isSettled,
                             "createdAt" to d.createdAt,
                             "transactionId" to d.transactionId,
+                            "isRecordOnly" to d.isRecordOnly,
                             "updatedAt" to System.currentTimeMillis()
                         )
                         batch.set(docRef, data, SetOptions.merge())

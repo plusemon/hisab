@@ -144,7 +144,7 @@ class HisabRepository(
             // Loans & Debts account adjustments (only for legacy records without linked transaction records):
             val loanMap = loans.associateBy { it.id }
             for (debt in loans) {
-                if (debt.transactionId == null) {
+                if (debt.transactionId == null && !debt.isRecordOnly) {
                     val curr = balanceMap[debt.accountId] ?: 0.0
                     if (debt.type == DebtType.OWED_TO_ME) {
                         balanceMap[debt.accountId] = curr - debt.amount
@@ -319,37 +319,41 @@ class HisabRepository(
             }
         }
 
-        // Automatic transaction creation for account ledger reconciliation
-        val txType = if (debt.type == DebtType.OWED_TO_ME) TransactionType.EXPENSE else TransactionType.INCOME
-        val catNameBn = if (debt.type == DebtType.OWED_TO_ME) "ধার প্রদান" else "ধার গ্রহণ"
-        val catNameEn = if (debt.type == DebtType.OWED_TO_ME) "Loan Given" else "Loan Received"
-        val catIcon = if (debt.type == DebtType.OWED_TO_ME) "payments" else "account_balance_wallet"
-        val catColor = if (debt.type == DebtType.OWED_TO_ME) "#EF4444" else "#10B981"
+        val txId: Long? = if (debt.isRecordOnly) {
+            null
+        } else {
+            // Automatic transaction creation for account ledger reconciliation
+            val txType = if (debt.type == DebtType.OWED_TO_ME) TransactionType.EXPENSE else TransactionType.INCOME
+            val catNameBn = if (debt.type == DebtType.OWED_TO_ME) "ধার প্রদান" else "ধার গ্রহণ"
+            val catNameEn = if (debt.type == DebtType.OWED_TO_ME) "Loan Given" else "Loan Received"
+            val catIcon = if (debt.type == DebtType.OWED_TO_ME) "payments" else "account_balance_wallet"
+            val catColor = if (debt.type == DebtType.OWED_TO_ME) "#EF4444" else "#10B981"
 
-        val catId = getOrCreateCategory(
-            userId = debt.userId,
-            type = txType,
-            nameBn = catNameBn,
-            nameEn = catNameEn,
-            iconName = catIcon,
-            colorHex = catColor
-        )
+            val catId = getOrCreateCategory(
+                userId = debt.userId,
+                type = txType,
+                nameBn = catNameBn,
+                nameEn = catNameEn,
+                iconName = catIcon,
+                colorHex = catColor
+            )
 
-        val txNote = when (debt.type) {
-            DebtType.OWED_TO_ME -> "ধার প্রদান: $trimmedName ${if (debt.note.isNotBlank()) "(${debt.note})" else ""}".trim()
-            DebtType.I_OWE -> "ধার গ্রহণ: $trimmedName ${if (debt.note.isNotBlank()) "(${debt.note})" else ""}".trim()
+            val txNote = when (debt.type) {
+                DebtType.OWED_TO_ME -> "ধার প্রদান: $trimmedName ${if (debt.note.isNotBlank()) "(${debt.note})" else ""}".trim()
+                DebtType.I_OWE -> "ধার গ্রহণ: $trimmedName ${if (debt.note.isNotBlank()) "(${debt.note})" else ""}".trim()
+            }
+
+            val tx = TransactionRecord(
+                userId = debt.userId,
+                accountId = debt.accountId,
+                categoryId = catId,
+                amount = debt.amount,
+                type = txType,
+                dateTimestamp = debt.createdAt,
+                note = txNote
+            )
+            transactionDao.insertTransaction(tx)
         }
-
-        val tx = TransactionRecord(
-            userId = debt.userId,
-            accountId = debt.accountId,
-            categoryId = catId,
-            amount = debt.amount,
-            type = txType,
-            dateTimestamp = debt.createdAt,
-            note = txNote
-        )
-        val txId = transactionDao.insertTransaction(tx)
 
         val finalDebt = debt.copy(
             contactId = cId,

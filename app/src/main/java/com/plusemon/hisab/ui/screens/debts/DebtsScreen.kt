@@ -118,7 +118,15 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.rememberDatePickerState
+import java.util.Calendar
+import java.util.TimeZone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -306,8 +314,8 @@ fun DebtsScreen(
             isBangla = isBn,
             currencySymbol = currSymbol,
             onDismiss = { showAddLoanBottomSheet = false },
-            onSave = { contactId, personName, accountId, amount, type, dueDate, note, phone ->
-                viewModel.addLoanDebt(contactId ?: 0L, personName, accountId, amount, type, dueDate, note, phone)
+            onSave = { contactId, personName, accountId, amount, type, dueDate, note, phone, createdAt, isRecordOnly ->
+                viewModel.addLoanDebt(contactId ?: 0L, personName, accountId, amount, type, dueDate, note, phone, createdAt, isRecordOnly)
                 showAddLoanBottomSheet = false
             }
         )
@@ -2311,6 +2319,44 @@ fun LoanDebtItemCard(
                 }
             }
 
+            if (debt.isRecordOnly) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag("record_only_badge_${debt.id}")
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (isBn) "শুধু রেকর্ড (লেনদেন ছাড়া)" else "Record Only (No Transaction)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = Formatters.formatDate(debt.createdAt, isBn),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             // Due Date & Note
             if (debt.dueDate != null) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -3050,23 +3096,31 @@ fun LoanDetailsBottomSheet(
 
                         Surface(
                             shape = RoundedCornerShape(4.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            color = if (debt.isRecordOnly) {
+                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Payment,
+                                    imageVector = if (debt.isRecordOnly) Icons.Default.History else Icons.Default.Payment,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (debt.isRecordOnly) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = initialAccName,
+                                    text = if (debt.isRecordOnly) {
+                                        if (isBn) "শুধু রেকর্ড (লেনদেন ছাড়া)" else "Record Only"
+                                    } else {
+                                        initialAccName
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (debt.isRecordOnly) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -4132,7 +4186,7 @@ fun AddLoanEntryBottomSheet(
     isBangla: Boolean,
     currencySymbol: String = "৳",
     onDismiss: () -> Unit,
-    onSave: (contactId: Long?, personName: String, accountId: Long, amount: Double, type: DebtType, dueDate: Long?, note: String, phone: String) -> Unit
+    onSave: (contactId: Long?, personName: String, accountId: Long, amount: Double, type: DebtType, dueDate: Long?, note: String, phone: String, createdAt: Long, isRecordOnly: Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -4152,6 +4206,9 @@ fun AddLoanEntryBottomSheet(
     }
     var amountText by remember { mutableStateOf("") }
     var selectedAccountId by remember { mutableStateOf(accounts.firstOrNull()?.account?.id ?: 0L) }
+    var isRecordOnly by remember { mutableStateOf(false) }
+    var loanDateTimestamp by remember { mutableStateOf(System.currentTimeMillis()) }
+    var showDatePicker by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
 
     val quickAmounts = listOf(500, 1000, 2000, 5000, 10000)
@@ -4242,6 +4299,47 @@ fun AddLoanEntryBottomSheet(
                 phoneOptionsForSelection = null
             }
         )
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = loanDateTimestamp
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { selectedUtcMillis ->
+                            val calendar = Calendar.getInstance()
+                            calendar.timeInMillis = loanDateTimestamp
+                            val hour = calendar.get(Calendar.HOUR_OF_DAY)
+                            val minute = calendar.get(Calendar.MINUTE)
+
+                            val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+                            utcCal.timeInMillis = selectedUtcMillis
+                            val year = utcCal.get(Calendar.YEAR)
+                            val month = utcCal.get(Calendar.MONTH)
+                            val day = utcCal.get(Calendar.DAY_OF_MONTH)
+
+                            val localCal = Calendar.getInstance()
+                            localCal.set(year, month, day, hour, minute)
+                            loanDateTimestamp = localCal.timeInMillis
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text(if (isBangla) "ঠিক আছে" else "OK", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(Localization.getString(Localization.Key.CANCEL, isBangla))
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
     }
 
     ModalBottomSheet(
@@ -4474,40 +4572,198 @@ fun AddLoanEntryBottomSheet(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Account Selector
-                    if (accounts.isNotEmpty()) {
-                        Text(
-                            text = if (isGave)
-                                (if (isBangla) "কোন অ্যাকাউন্ট থেকে টাকা দিলেন?" else "Which account did you give from?")
-                            else
-                                (if (isBangla) "কোন অ্যাকাউন্টে টাকা জমা হলো?" else "Which account was money received in?"),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(end = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(accounts, key = { it.account.id }) { accWithBal ->
-                                val acc = accWithBal.account
-                                val isSelected = selectedAccountId == acc.id
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { selectedAccountId = acc.id },
-                                    label = {
-                                        Text("${acc.name} (${currencySymbol}${accWithBal.balance.toInt()})", fontSize = 12.sp)
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = accentColor.copy(alpha = 0.2f),
-                                        selectedLabelColor = accentColor
-                                    )
-                                )
+                    // Record-Only Toggle (Historical loan without affecting account balance or ledger)
+                    Surface(
+                        onClick = { isRecordOnly = !isRecordOnly },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isRecordOnly) {
+                            accentColor.copy(alpha = 0.08f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        },
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (isRecordOnly) {
+                                accentColor.copy(alpha = 0.45f)
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                             }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("record_only_toggle_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.History,
+                                    contentDescription = null,
+                                    tint = if (isRecordOnly) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = if (isBangla) "পুরোনো ধার / শুধু রেকর্ড" else "Old Loan / Record Only",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isRecordOnly) accentColor else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (isBangla) {
+                                            "কোনো লেনদেন ছাড়া শুধু ধারের হিসাব রাখুন"
+                                        } else {
+                                            "Save record without creating a transaction"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = isRecordOnly,
+                                onCheckedChange = { isRecordOnly = it },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = accentColor
+                                ),
+                                modifier = Modifier.testTag("record_only_switch")
+                            )
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
                     }
+
+                    AnimatedVisibility(
+                        visible = isRecordOnly,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp, start = 4.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isBangla) {
+                                    "কোনো অ্যাকাউন্ট ব্যালেন্স পরিবর্তন হবে না। পরবর্তীতে পরিশোধের সময় স্বাভাবিক লেনদেন হবে।"
+                                } else {
+                                    "No account balance will change. Future repayments will record normally."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Account Selector (hidden when Record-Only mode is enabled)
+                    AnimatedVisibility(
+                        visible = !isRecordOnly && accounts.isNotEmpty(),
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = if (isGave)
+                                    (if (isBangla) "কোন অ্যাকাউন্ট থেকে টাকা দিলেন?" else "Which account did you give from?")
+                                else
+                                    (if (isBangla) "কোন অ্যাকাউন্টে টাকা জমা হলো?" else "Which account was money received in?"),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(end = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(accounts, key = { it.account.id }) { accWithBal ->
+                                    val acc = accWithBal.account
+                                    val isSelected = selectedAccountId == acc.id
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = { selectedAccountId = acc.id },
+                                        label = {
+                                            Text("${acc.name} (${currencySymbol}${accWithBal.balance.toInt()})", fontSize = 12.sp)
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = accentColor.copy(alpha = 0.2f),
+                                            selectedLabelColor = accentColor
+                                        )
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+                    }
+
+                    // Optional Loan Date Selector
+                    Surface(
+                        onClick = { showDatePicker = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("loan_date_picker_button")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarToday,
+                                    contentDescription = if (isBangla) "তারিখ নির্বাচন" else "Select Date",
+                                    tint = accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = if (isBangla) "ধারের তারিখ (ঐচ্ছিক)" else "Loan Date (Optional)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = Formatters.formatDate(loanDateTimestamp, isBangla),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                            Text(
+                                text = if (isBangla) "পরিবর্তন" else "Change",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = accentColor
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     // Amount Input
                     OutlinedTextField(
@@ -4584,7 +4840,23 @@ fun AddLoanEntryBottomSheet(
                                 if (name.isNotBlank() && amt > 0) {
                                     val matched = contacts.find { it.name.equals(name.trim(), true) }
                                     val activeType = if (isGave) DebtType.OWED_TO_ME else DebtType.I_OWE
-                                    onSave(matched?.id, name.trim(), selectedAccountId, amt, activeType, null, note.trim(), phone.trim())
+                                    val fallbackAccountId = if (selectedAccountId != 0L) {
+                                        selectedAccountId
+                                    } else {
+                                        accounts.firstOrNull()?.account?.id ?: 1L
+                                    }
+                                    onSave(
+                                        matched?.id,
+                                        name.trim(),
+                                        fallbackAccountId,
+                                        amt,
+                                        activeType,
+                                        null,
+                                        note.trim(),
+                                        phone.trim(),
+                                        loanDateTimestamp,
+                                        isRecordOnly
+                                    )
                                 }
                             },
                             enabled = name.isNotBlank() && (amountText.toDoubleOrNull() ?: 0.0) > 0,
@@ -4622,7 +4894,7 @@ fun AddLoanEntryDialog(
     initialContactId: Long?,
     isBangla: Boolean,
     onDismiss: () -> Unit,
-    onSave: (contactId: Long?, personName: String, accountId: Long, amount: Double, type: DebtType, dueDate: Long?, note: String, phone: String) -> Unit
+    onSave: (contactId: Long?, personName: String, accountId: Long, amount: Double, type: DebtType, dueDate: Long?, note: String, phone: String, createdAt: Long, isRecordOnly: Boolean) -> Unit
 ) {
     AddLoanEntryBottomSheet(
         contacts = contacts,

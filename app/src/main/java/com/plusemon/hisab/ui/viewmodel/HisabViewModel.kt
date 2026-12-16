@@ -1674,7 +1674,9 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         type: DebtType,
         dueDate: Long?,
         note: String,
-        phone: String
+        phone: String,
+        createdAt: Long = System.currentTimeMillis(),
+        isRecordOnly: Boolean = false
     ) {
         val user = currentUser.value ?: return
         viewModelScope.launch {
@@ -1688,7 +1690,9 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 type = type,
                 dueDate = dueDate,
                 note = note,
-                phone = phone
+                phone = phone,
+                createdAt = createdAt,
+                isRecordOnly = isRecordOnly
             )
             val newDebtId = hisabRepository.addLoanDebt(debt)
             val createdDebt = db.loanDebtDao().getDebtById(newDebtId, user.id)

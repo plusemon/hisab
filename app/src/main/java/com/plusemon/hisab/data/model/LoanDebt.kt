@@ -42,7 +42,8 @@ data class LoanDebt(
     val phone: String = "",
     val isSettled: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
-    val transactionId: Long? = null
+    val transactionId: Long? = null,
+    val isRecordOnly: Boolean = false
 ) {
     val remainingAmount: Double
         get() = (amount - paidAmount).coerceAtLeast(0.0)
