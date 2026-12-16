@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.plusemon.hisab.data.model.AppSyncStatus
 import com.plusemon.hisab.data.model.User
 import com.plusemon.hisab.data.model.UserSettings
+import com.plusemon.hisab.data.repository.AuthRepository
 import com.plusemon.hisab.domain.util.Localization
 
 /**
@@ -144,17 +145,37 @@ fun DashboardHeader(
                             overflow = TextOverflow.Ellipsis
                         )
 
-                        Text(
-                            text = user?.displayName ?: (if (isBn) "স্বাগতম" else "Welcome"),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = if (isCompactWidth) 14.5.sp else 15.5.sp,
-                                lineHeight = 19.sp
-                            ),
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = user?.displayName ?: (if (isBn) "স্বাগতম" else "Welcome"),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = if (isCompactWidth) 14.5.sp else 15.5.sp,
+                                    lineHeight = 19.sp
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (AuthRepository.isDemoUser(user)) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer
+                                ) {
+                                    Text(
+                                        text = "DEMO",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Language
@@ -87,6 +88,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.plusemon.hisab.BuildConfig
 import com.plusemon.hisab.R
 import com.plusemon.hisab.domain.util.AuthDiagnostics
 import com.plusemon.hisab.domain.util.Localization
@@ -658,6 +660,57 @@ fun AuthScreen(
                         )
                     }
                 }
+            }
+
+            // Debug / AI Studio Preview Only: Local Demo Account Login
+            if (BuildConfig.DEBUG) {
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Surface(
+                    onClick = { if (!isLoading) viewModel.signInAsDemoUser() },
+                    shape = RoundedCornerShape(28.dp),
+                    color = Color(0xFFF0F7F4),
+                    border = BorderStroke(1.dp, Color(0xFF9AC5B4)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 420.dp)
+                        .height(52.dp)
+                        .testTag("demo_signin_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Science,
+                            contentDescription = null,
+                            tint = Color(0xFF0E5E4B),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = Localization.getString(Localization.Key.DEMO_SIGN_IN_BUTTON, isBn),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.5.sp,
+                            color = Color(0xFF0E4336)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = Localization.getString(Localization.Key.DEMO_SIGN_IN_HINT, isBn),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 11.5.sp,
+                    color = Color(0xFF566F66),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
             }
 
             // Error Message Banner (if any)

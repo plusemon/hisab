@@ -29,7 +29,12 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.plusemon.hisab.BuildConfig
 import com.plusemon.hisab.R
+import com.plusemon.hisab.data.model.Budget
+import com.plusemon.hisab.data.model.SavingsGoal
+import com.plusemon.hisab.data.model.TransactionRecord
+import com.plusemon.hisab.data.model.YearMonth
 
 sealed class AuthResult {
     data class Success(val user: User) : AuthResult()
@@ -43,6 +48,13 @@ class AuthRepository(
 ) {
     companion object {
         const val ERROR_GOOGLE_SIGN_IN_FAILED = "ERROR_GOOGLE_SIGN_IN_FAILED"
+        const val DEMO_USER_ID = "demo_preview_user"
+        const val DEMO_USER_EMAIL = "demo@hisab.local"
+        const val DEMO_USER_NAME = "Demo User"
+
+        fun isDemoUserId(userId: String?): Boolean = userId == DEMO_USER_ID
+
+        fun isDemoUser(user: User?): Boolean = user != null && user.id == DEMO_USER_ID
     }
     private val prefs: SharedPreferences =
         context.getSharedPreferences("hisab_auth_prefs", Context.MODE_PRIVATE)
@@ -61,20 +73,32 @@ class AuthRepository(
         val savedName = prefs.getString("current_user_name", null)
         val savedPhoto = prefs.getString("current_user_photo", null)
         val savedIsGoogle = prefs.getBoolean("current_user_is_google", false)
-        if (!savedUserId.isNullOrEmpty() && !savedEmail.isNullOrEmpty()) {
+        val allowSession = !savedUserId.isNullOrEmpty() &&
+            !savedEmail.isNullOrEmpty() &&
+            (!isDemoUserId(savedUserId) || BuildConfig.DEBUG)
+        if (allowSession) {
             _currentUser.value = User(
-                id = savedUserId,
-                email = savedEmail,
+                id = savedUserId!!,
+                email = savedEmail!!,
                 displayName = savedName ?: "User",
                 photoUrl = savedPhoto,
                 isGoogleUser = savedIsGoogle
             )
+        } else if (isDemoUserId(savedUserId) && !BuildConfig.DEBUG) {
+            prefs.edit().clear().apply()
         }
     }
 
     suspend fun loadInitialUser() = withContext(Dispatchers.IO) {
         val savedUserId = prefs.getString("current_user_id", null)
         val savedEmail = prefs.getString("current_user_email", null)
+
+        // Never restore a demo session in release builds
+        if (isDemoUserId(savedUserId) && !BuildConfig.DEBUG) {
+            prefs.edit().clear().apply()
+            _currentUser.value = null
+            return@withContext
+        }
 
         var user: User? = null
         if (!savedUserId.isNullOrEmpty()) {
@@ -107,7 +131,8 @@ class AuthRepository(
             }
         }
         if (user == null) {
-            val allUsers = userDao.getAllUsersDirect()
+            // Only auto-recover non-demo users when preferences were missing
+            val allUsers = userDao.getAllUsersDirect().filter { !isDemoUserId(it.id) }
             if (allUsers.isNotEmpty()) {
                 user = allUsers.first()
             }
@@ -190,7 +215,148 @@ class AuthRepository(
         }
     }
 
+    suspend fun signInAsDemoUser(): AuthResult = withContext(Dispatchers.IO) {
+        if (!BuildConfig.DEBUG) {
+            return@withContext AuthResult.Error("Demo login is disabled in release builds")
+        }
+        try {
+            var user = userDao.getUserDirect(DEMO_USER_ID)
+            if (user == null) {
+                user = User(
+                    id = DEMO_USER_ID,
+                    email = DEMO_USER_EMAIL,
+                    displayName = DEMO_USER_NAME,
+                    photoUrl = null,
+                    isGoogleUser = false
+                )
+                userDao.insertUser(user)
+            } else if (user.isGoogleUser) {
+                val updated = user.copy(isGoogleUser = false)
+                userDao.updateUser(updated)
+                user = updated
+            }
+            saveSession(user)
+            AuthResult.Success(user)
+        } catch (e: Exception) {
+            Log.w("AuthRepository", "Failed to process demo sign in: ${e.message}", e)
+            AuthResult.Error(e.localizedMessage ?: "Demo sign-in failed")
+        }
+    }
+
+    suspend fun ensureDemoSampleDataSeeded(userId: String) = withContext(Dispatchers.IO) {
+        if (!BuildConfig.DEBUG || !isDemoUserId(userId)) return@withContext
+        ensureUserDataSeeded(userId, syncToCloudIfSeeded = false)
+
+        val existingTxCount = db.transactionDao().getAllTransactionsList(userId).size
+        if (existingTxCount > 0) return@withContext
+
+        val accounts = accountDao.getAllAccountsList(userId)
+        val categories = categoryDao.getAllCategoriesList(userId)
+        if (accounts.isEmpty() || categories.isEmpty()) return@withContext
+
+        val cashAcc = accounts.firstOrNull { it.name.equals("Cash", ignoreCase = true) } ?: accounts.first()
+        val bkashAcc = accounts.firstOrNull { it.name.equals("bKash", ignoreCase = true) } ?: accounts.first()
+        val bankAcc = accounts.firstOrNull { it.name.equals("Bank Account", ignoreCase = true) } ?: accounts.first()
+
+        // Give realistic starting balances for demo exploration
+        accountDao.updateAccount(cashAcc.copy(startingBalance = 4500.0))
+        if (bkashAcc.id != cashAcc.id) {
+            accountDao.updateAccount(bkashAcc.copy(startingBalance = 8200.0))
+        }
+        if (bankAcc.id != cashAcc.id && bankAcc.id != bkashAcc.id) {
+            accountDao.updateAccount(bankAcc.copy(startingBalance = 35000.0))
+        }
+
+        val salaryCat = categories.firstOrNull { it.type == TransactionType.INCOME && it.nameEn.contains("Salary", ignoreCase = true) }
+            ?: categories.firstOrNull { it.type == TransactionType.INCOME }
+        val foodCat = categories.firstOrNull { it.type == TransactionType.EXPENSE && it.nameEn.contains("Food", ignoreCase = true) }
+            ?: categories.firstOrNull { it.type == TransactionType.EXPENSE }
+        val groceryCat = categories.firstOrNull { it.type == TransactionType.EXPENSE && it.nameEn.contains("Grocer", ignoreCase = true) }
+            ?: foodCat
+        val transportCat = categories.firstOrNull { it.type == TransactionType.EXPENSE && it.nameEn.contains("Transport", ignoreCase = true) }
+            ?: foodCat
+        val billsCat = categories.firstOrNull { it.type == TransactionType.EXPENSE && it.nameEn.contains("Bill", ignoreCase = true) }
+            ?: foodCat
+
+        val now = System.currentTimeMillis()
+        val dayMs = 86_400_000L
+
+        val sampleTransactions = listOf(
+            TransactionRecord(
+                userId = userId,
+                accountId = bankAcc.id,
+                categoryId = salaryCat?.id,
+                amount = 42000.0,
+                type = TransactionType.INCOME,
+                dateTimestamp = now - (5 * dayMs),
+                note = "Monthly Salary (Demo)"
+            ),
+            TransactionRecord(
+                userId = userId,
+                accountId = bkashAcc.id,
+                categoryId = billsCat?.id,
+                amount = 1850.0,
+                type = TransactionType.EXPENSE,
+                dateTimestamp = now - (3 * dayMs),
+                note = "Electricity & Internet Bill"
+            ),
+            TransactionRecord(
+                userId = userId,
+                accountId = cashAcc.id,
+                categoryId = groceryCat?.id,
+                amount = 2450.0,
+                type = TransactionType.EXPENSE,
+                dateTimestamp = now - (2 * dayMs),
+                note = "Weekly Groceries"
+            ),
+            TransactionRecord(
+                userId = userId,
+                accountId = cashAcc.id,
+                categoryId = foodCat?.id,
+                amount = 480.0,
+                type = TransactionType.EXPENSE,
+                dateTimestamp = now - dayMs,
+                note = "Lunch & Coffee"
+            ),
+            TransactionRecord(
+                userId = userId,
+                accountId = bkashAcc.id,
+                categoryId = transportCat?.id,
+                amount = 320.0,
+                type = TransactionType.EXPENSE,
+                dateTimestamp = now - (4 * 3_600_000L),
+                note = "Metro & Rickshaw"
+            )
+        )
+        db.transactionDao().insertTransactions(sampleTransactions)
+
+        val currentMonth = YearMonth.now().toMonthYearString()
+        val sampleBudgets = buildList {
+            add(Budget(userId = userId, categoryId = null, monthYear = currentMonth, limitAmount = 25000.0))
+            if (foodCat != null) {
+                add(Budget(userId = userId, categoryId = foodCat.id, monthYear = currentMonth, limitAmount = 5000.0))
+            }
+            if (groceryCat != null && groceryCat.id != foodCat?.id) {
+                add(Budget(userId = userId, categoryId = groceryCat.id, monthYear = currentMonth, limitAmount = 8000.0))
+            }
+        }
+        db.budgetDao().insertBudgets(sampleBudgets)
+
+        if (db.savingsGoalDao().getAllGoalsList(userId).isEmpty()) {
+            db.savingsGoalDao().insertGoal(
+                SavingsGoal(
+                    userId = userId,
+                    name = "Emergency Fund (Demo)",
+                    targetAmount = 50000.0,
+                    currentSavedAmount = 15000.0,
+                    note = "Sample savings goal for preview testing"
+                )
+            )
+        }
+    }
+
     private fun syncFirestoreUser(uid: String, email: String, displayName: String, photoUrl: String?) {
+        if (isDemoUserId(uid)) return
         try {
             if (FirebaseApp.getApps(context).isNotEmpty()) {
                 val firestore = FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id))
@@ -406,12 +572,14 @@ class AuthRepository(
         if (userId.isNotBlank()) effectiveUids.add(userId)
         fbUser?.uid?.takeIf { it.isNotBlank() }?.let { effectiveUids.add(it) }
 
-        // STEP 1: Purge all Cloud Firestore data FIRST before auth/session credentials are touched
+        // STEP 1: Purge all Cloud Firestore data FIRST before auth/session credentials are touched (skip for local demo user)
         onProgress?.invoke("cloud_deleting")
-        try {
-            firestoreRepository?.deleteAllUserData(userId)
-        } catch (e: Exception) {
-            Log.w("AuthRepository", "Cloud data purge error: ${e.message}")
+        if (!isDemoUserId(userId)) {
+            try {
+                firestoreRepository?.deleteAllUserData(userId)
+            } catch (e: Exception) {
+                Log.w("AuthRepository", "Cloud data purge error: ${e.message}")
+            }
         }
 
         // STEP 2: Wipe all local Room database records in foreign-key safe order for all candidate UIDs

@@ -411,6 +411,7 @@ class FirestoreRepositoryImpl(
         userId: String,
         transaction: TransactionRecord
     ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -459,6 +460,7 @@ class FirestoreRepositoryImpl(
         userId: String,
         transactionId: Long
     ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -478,6 +480,7 @@ class FirestoreRepositoryImpl(
 
     override suspend fun fetchTransactions(userId: String): Result<List<TransactionRecord>> =
         withContext(Dispatchers.IO) {
+            if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(emptyList())
             val firestore = getFirestore() ?: return@withContext Result.failure(
                 IllegalStateException("Firebase is not initialized")
             )
@@ -539,6 +542,7 @@ class FirestoreRepositoryImpl(
         userId: String,
         account: UserAccount
     ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -570,6 +574,7 @@ class FirestoreRepositoryImpl(
     }
 
     override suspend fun deleteAccount(userId: String, accountId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -589,6 +594,7 @@ class FirestoreRepositoryImpl(
     // --- Categories ---
 
     override suspend fun saveCategory(userId: String, category: Category): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -618,6 +624,7 @@ class FirestoreRepositoryImpl(
     }
 
     override suspend fun deleteCategory(userId: String, categoryId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -637,6 +644,7 @@ class FirestoreRepositoryImpl(
     // --- Budgets ---
 
     override suspend fun saveBudget(userId: String, budget: Budget): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -662,6 +670,7 @@ class FirestoreRepositoryImpl(
     }
 
     override suspend fun deleteBudget(userId: String, budgetId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -681,6 +690,7 @@ class FirestoreRepositoryImpl(
     // --- Savings Goals ---
 
     override suspend fun saveSavingsGoal(userId: String, goal: SavingsGoal): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -712,6 +722,7 @@ class FirestoreRepositoryImpl(
     }
 
     override suspend fun deleteSavingsGoal(userId: String, goalId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -731,6 +742,7 @@ class FirestoreRepositoryImpl(
     // --- Contacts ---
 
     override suspend fun saveContact(userId: String, contact: Contact): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -756,6 +768,7 @@ class FirestoreRepositoryImpl(
     }
 
     override suspend fun deleteContact(userId: String, contactId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -775,6 +788,7 @@ class FirestoreRepositoryImpl(
     // --- Loans & Debts ---
 
     override suspend fun saveLoanDebt(userId: String, debt: LoanDebt): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -810,6 +824,7 @@ class FirestoreRepositoryImpl(
     }
 
     override suspend fun deleteLoanDebt(userId: String, debtId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -829,6 +844,7 @@ class FirestoreRepositoryImpl(
     // --- Loan Repayments ---
 
     override suspend fun saveLoanRepayment(userId: String, repayment: LoanRepayment): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -857,6 +873,7 @@ class FirestoreRepositoryImpl(
     }
 
     override suspend fun deleteLoanRepayment(userId: String, repaymentId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -876,6 +893,7 @@ class FirestoreRepositoryImpl(
     // --- Vendors ---
 
     override suspend fun saveVendor(userId: String, vendor: Vendor): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -904,6 +922,7 @@ class FirestoreRepositoryImpl(
     }
 
     override suspend fun deleteVendor(userId: String, vendorId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -923,6 +942,7 @@ class FirestoreRepositoryImpl(
     // --- Shop Credit Purchases ---
 
     override suspend fun saveShopCreditPurchase(userId: String, purchase: ShopCreditPurchase): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -952,6 +972,7 @@ class FirestoreRepositoryImpl(
     }
 
     override suspend fun deleteShopCreditPurchase(userId: String, purchaseId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -971,6 +992,7 @@ class FirestoreRepositoryImpl(
     // --- Shop Credit Payments ---
 
     override suspend fun saveShopCreditPayment(userId: String, payment: ShopCreditPayment): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -999,6 +1021,7 @@ class FirestoreRepositoryImpl(
     }
 
     override suspend fun deleteShopCreditPayment(userId: String, paymentId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -1018,6 +1041,7 @@ class FirestoreRepositoryImpl(
     // --- Recurring Rules ---
 
     override suspend fun saveRecurringRule(userId: String, rule: RecurringRule): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -1050,6 +1074,7 @@ class FirestoreRepositoryImpl(
     }
 
     override suspend fun deleteRecurringRule(userId: String, ruleId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -1069,6 +1094,7 @@ class FirestoreRepositoryImpl(
     // --- User Settings ---
 
     override suspend fun saveUserSettings(userId: String, settings: UserSettings): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -1100,6 +1126,7 @@ class FirestoreRepositoryImpl(
     }
 
     override suspend fun fetchUserSettings(userId: String): Result<UserSettings?> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(null)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -1137,6 +1164,7 @@ class FirestoreRepositoryImpl(
     // --- Cloud Detection & Restoration ---
 
     override suspend fun checkHasCloudData(userId: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(false)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -1220,6 +1248,7 @@ class FirestoreRepositoryImpl(
         userId: String,
         onProgress: ((step: String, progress: Float) -> Unit)?
     ): Result<CloudRestoreSummary> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(CloudRestoreSummary())
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -1984,6 +2013,7 @@ class FirestoreRepositoryImpl(
     // --- Master Bidirectional Synchronization ---
 
     override suspend fun syncAllWithRoom(userId: String): Result<Int> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(0)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )
@@ -3042,6 +3072,11 @@ class FirestoreRepositoryImpl(
     }
 
     override fun observeRemoteTransactions(userId: String): Flow<List<TransactionRecord>> = callbackFlow {
+        if (AuthRepository.isDemoUserId(userId)) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
         val firestore = getFirestore()
         if (firestore == null) {
             close(IllegalStateException("Firebase is not initialized"))
@@ -3107,6 +3142,7 @@ class FirestoreRepositoryImpl(
     }
 
     override suspend fun deleteAllUserData(userId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (AuthRepository.isDemoUserId(userId)) return@withContext Result.success(Unit)
         val firestore = getFirestore() ?: return@withContext Result.failure(
             IllegalStateException("Firebase is not initialized")
         )

@@ -251,7 +251,12 @@ object Localization {
         MSG_SHA1_COPIED,
         MSG_NO_PHONE_IN_CONTACT,
         MSG_NO_PHONE_NUMBER,
-        MSG_NO_DIALER_APP
+        MSG_NO_DIALER_APP,
+        DEMO_SIGN_IN_BUTTON,
+        DEMO_SIGN_IN_HINT,
+        DEMO_BADGE_LABEL,
+        MSG_DEMO_SYNC_DISABLED,
+        MSG_DEMO_MODE_ACTIVE
     }
 
     private val bnMap: Map<Key, String> = mapOf(
@@ -502,7 +507,12 @@ object Localization {
         Key.MSG_SHA1_COPIED to "SHA-1 ক্লিপবোর্ডে কপি করা হয়েছে!",
         Key.MSG_NO_PHONE_IN_CONTACT to "এই কন্টাক্টে কোনো ফোন নম্বর পাওয়া যায়নি",
         Key.MSG_NO_PHONE_NUMBER to "কোনো ফোন নম্বর পাওয়া যায়নি",
-        Key.MSG_NO_DIALER_APP to "কল করার কোনো অ্যাপ পাওয়া যায়নি"
+        Key.MSG_NO_DIALER_APP to "কল করার কোনো অ্যাপ পাওয়া যায়নি",
+        Key.DEMO_SIGN_IN_BUTTON to "ডেমো অ্যাকাউন্ট দিয়ে টেস্ট করুন",
+        Key.DEMO_SIGN_IN_HINT to "শুধু প্রিভিউ টেস্ট মোড (লোকাল ডাটাবেস, সিঙ্ক ছাড়া)",
+        Key.DEMO_BADGE_LABEL to "ডেমো • লোকাল",
+        Key.MSG_DEMO_SYNC_DISABLED to "ডেমো মোড: শুধুমাত্র লোকাল ডাটাবেস সক্রিয় আছে (ক্লাউড সিঙ্ক বন্ধ)",
+        Key.MSG_DEMO_MODE_ACTIVE to "ডেমো অ্যাকাউন্টে লগইন সম্পন্ন হয়েছে (লোকাল টেস্টিং মোড)"
     )
 
     private val enMap: Map<Key, String> = mapOf(
@@ -753,7 +763,12 @@ object Localization {
         Key.MSG_SHA1_COPIED to "SHA-1 copied to clipboard!",
         Key.MSG_NO_PHONE_IN_CONTACT to "No phone numbers found in this contact",
         Key.MSG_NO_PHONE_NUMBER to "No phone number available",
-        Key.MSG_NO_DIALER_APP to "No phone dialer application found"
+        Key.MSG_NO_DIALER_APP to "No phone dialer application found",
+        Key.DEMO_SIGN_IN_BUTTON to "Try Demo Account",
+        Key.DEMO_SIGN_IN_HINT to "Preview test mode only (local database, no cloud sync)",
+        Key.DEMO_BADGE_LABEL to "DEMO • Local",
+        Key.MSG_DEMO_SYNC_DISABLED to "Demo mode: Local storage only (cloud sync disabled)",
+        Key.MSG_DEMO_MODE_ACTIVE to "Signed in to Demo Account (local testing mode)"
     )
 
     fun getString(key: Key, isBangla: Boolean): String {

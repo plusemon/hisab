@@ -360,6 +360,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 _isNetworkConnected.value = true
                 if (!wasConnected) {
                     currentUser.value?.id?.let { uid ->
+                        if (AuthRepository.isDemoUserId(uid)) return@let
                         viewModelScope.launch {
                             val txCount = withContext(Dispatchers.IO) { db.transactionDao().getAllTransactionsList(uid).size }
                             if (txCount == 0 && _restoreUiState.value is RestoreUiState.Idle) {
@@ -409,6 +410,10 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun syncWithFirestoreSuspending(userId: String) {
+        if (AuthRepository.isDemoUserId(userId)) {
+            _appSyncStatus.value = AppSyncStatus.Synced()
+            return
+        }
         _appSyncStatus.value = AppSyncStatus.Syncing
         try {
             kotlinx.coroutines.withTimeout(25000L) {
@@ -424,6 +429,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun syncWithFirestore(userId: String) {
+        if (AuthRepository.isDemoUserId(userId)) return
         viewModelScope.launch {
             syncWithFirestoreSuspending(userId)
             processAndSyncRecurringTransactions(userId)
@@ -432,6 +438,13 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun triggerManualSync() {
         val user = currentUser.value ?: return
+        if (AuthRepository.isDemoUserId(user.id)) {
+            viewModelScope.launch {
+                _appSyncStatus.value = AppSyncStatus.Synced()
+                emitMessage(Localization.Key.MSG_DEMO_SYNC_DISABLED)
+            }
+            return
+        }
         viewModelScope.launch {
             _appSyncStatus.value = AppSyncStatus.Syncing
             emitMessage(Localization.Key.MSG_SYNC_STARTED)
@@ -458,6 +471,12 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun checkAndTriggerCloudRestoreOrSeed(userId: String) {
         viewModelScope.launch {
+            if (AuthRepository.isDemoUserId(userId)) {
+                authRepository.ensureDemoSampleDataSeeded(userId)
+                refreshMonthlyData(userId)
+                _appSyncStatus.value = AppSyncStatus.Synced()
+                return@launch
+            }
             val localAccounts = withContext(Dispatchers.IO) { db.accountDao().getAllAccountsList(userId) }
             val localTxCount = withContext(Dispatchers.IO) { db.transactionDao().getAllTransactionsList(userId).size }
             val localDebtCount = withContext(Dispatchers.IO) { db.loanDebtDao().getAllDebtsList(userId).size }
@@ -511,6 +530,12 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun triggerRestoreFromCloud(targetUserId: String? = null, isManual: Boolean = true) {
         val uid = targetUserId ?: currentUser.value?.id ?: return
+        if (AuthRepository.isDemoUserId(uid)) {
+            viewModelScope.launch {
+                emitMessage(Localization.Key.MSG_DEMO_SYNC_DISABLED)
+            }
+            return
+        }
         viewModelScope.launch {
             val isBn = _settings.value.language == "bn"
             _restoreUiState.value = RestoreUiState.Restoring(
@@ -1020,6 +1045,32 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun signInAsDemoUser() {
+        if (!com.plusemon.hisab.BuildConfig.DEBUG) return
+        val isBn = _settings.value.language == "bn"
+        viewModelScope.launch {
+            withBlockingLoading(
+                title = if (isBn) "ডেমো সেশন চালু হচ্ছে" else "Starting Demo Session",
+                message = if (isBn) "লোকাল ডেমো ডাটাবেস প্রস্তুত করা হচ্ছে..." else "Preparing local demo database...",
+                isDanger = false,
+                timeoutMs = 15000L
+            ) {
+                _isAuthLoading.value = true
+                _authError.value = null
+                when (val result = authRepository.signInAsDemoUser()) {
+                    is AuthResult.Success -> {
+                        _isAuthLoading.value = false
+                        emitMessage(Localization.Key.MSG_DEMO_MODE_ACTIVE)
+                    }
+                    is AuthResult.Error -> {
+                        _isAuthLoading.value = false
+                        _authError.value = result.message
+                    }
+                }
+            }
+        }
+    }
+
     fun handleGoogleSignInFailure(e: Throwable) {
         _isAuthLoading.value = false
         _blockingLoadingState.value = null
@@ -1143,14 +1194,19 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteAccount() {
         val user = currentUser.value ?: return
+        val isDemo = AuthRepository.isDemoUser(user)
         val isBn = _settings.value.language == "bn"
         viewModelScope.launch {
             withBlockingLoading(
                 title = if (isBn) "অ্যাকাউন্ট ও ডেটা ডিলিট" else "Deleting Account & Data",
-                message = if (isBn)
-                    "প্রথমে সমস্ত ক্লাউড ও স্থানীয় হিসাব মুছে ফেলা হচ্ছে..."
-                else
-                    "First deleting all cloud and local transaction data...",
+                message = if (isDemo) {
+                    if (isBn) "লোকাল ডেমো হিসাব মুছে ফেলা হচ্ছে..." else "Deleting local demo account and data..."
+                } else {
+                    if (isBn)
+                        "প্রথমে সমস্ত ক্লাউড ও স্থানীয় হিসাব মুছে ফেলা হচ্ছে..."
+                    else
+                        "First deleting all cloud and local transaction data..."
+                },
                 isDanger = true,
                 timeoutMs = 35000L
             ) {
@@ -2206,21 +2262,28 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearAllData() {
         val user = currentUser.value ?: return
+        val isDemo = AuthRepository.isDemoUser(user)
         val isBn = _settings.value.language == "bn"
         viewModelScope.launch {
             withBlockingLoading(
                 title = if (isBn) "সব হিসাব মুছে ফেলা হচ্ছে" else "Clearing All Data",
-                message = if (isBn)
-                    "স্থানীয় ও ক্লাউড ডাটাবেস থেকে সমস্ত তথ্য মুছে ফেলা হচ্ছে..."
-                else
-                    "Clearing all local and cloud transaction records...",
+                message = if (isDemo) {
+                    if (isBn) "লোকাল ডেমো ডাটাবেস থেকে সমস্ত তথ্য মুছে ফেলা হচ্ছে..." else "Clearing all local demo records..."
+                } else {
+                    if (isBn)
+                        "স্থানীয় ও ক্লাউড ডাটাবেস থেকে সমস্ত তথ্য মুছে ফেলা হচ্ছে..."
+                    else
+                        "Clearing all local and cloud transaction records..."
+                },
                 isDanger = true,
                 timeoutMs = 30000L
             ) {
-                try {
-                    firestoreRepository.deleteAllUserData(user.id)
-                } catch (e: Exception) {
-                    android.util.Log.w("HisabViewModel", "Cloud wipe in clearAllData error: ${e.message}")
+                if (!isDemo) {
+                    try {
+                        firestoreRepository.deleteAllUserData(user.id)
+                    } catch (e: Exception) {
+                        android.util.Log.w("HisabViewModel", "Cloud wipe in clearAllData error: ${e.message}")
+                    }
                 }
                 hisabRepository.clearAllData(user.id)
                 authRepository.ensureUserDataSeeded(user.id, syncToCloudIfSeeded = false)
