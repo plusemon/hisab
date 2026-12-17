@@ -68,6 +68,7 @@ import com.plusemon.hisab.ui.screens.budgets.BudgetsAndGoalsScreen
 import com.plusemon.hisab.ui.screens.categories.ManageCategoriesScreen
 import com.plusemon.hisab.ui.screens.dashboard.DashboardScreen
 import com.plusemon.hisab.ui.screens.debts.DebtsScreen
+import com.plusemon.hisab.ui.screens.debts.LoanDetailScreen
 import com.plusemon.hisab.ui.screens.more.MoreScreen
 import com.plusemon.hisab.ui.screens.recurring.RecurringScreen
 import com.plusemon.hisab.ui.screens.reports.ReportsScreen
@@ -201,6 +202,8 @@ fun HisabMainApp(
     var currentSubscreen by remember { mutableStateOf<String?>(null) }
     var selectedTransactionForEdit by remember { mutableStateOf<TransactionWithDetails?>(null) }
     var selectedBudgetTarget by remember { mutableStateOf<BudgetDetailTarget?>(null) }
+    var selectedLoanIdForDetail by remember { mutableStateOf<Long?>(null) }
+    var selectedDebtContactId by remember { mutableStateOf<Long?>(null) }
     var initialTransactionType by remember { mutableStateOf(TransactionType.EXPENSE) }
     var isDebtDetailActive by remember { mutableStateOf(false) }
     var activeCategoryFilterForTransactions by remember { mutableStateOf<Long?>(null) }
@@ -265,6 +268,7 @@ fun HisabMainApp(
         currentSubscreen = null
         selectedTransactionForEdit = null
         selectedBudgetTarget = null
+        selectedLoanIdForDetail = null
     }
 
     // Handle Back Press on Main Tabs: Return to Dashboard if on another tab and not in child detail
@@ -444,6 +448,24 @@ fun HisabMainApp(
                             }
                         }
 
+                        Screen.LoanDetail.route -> {
+                            val loanId = selectedLoanIdForDetail
+                            if (loanId != null) {
+                                LoanDetailScreen(
+                                    viewModel = viewModel,
+                                    loanId = loanId,
+                                    onNavigateBack = {
+                                        currentSubscreen = null
+                                        selectedLoanIdForDetail = null
+                                    }
+                                )
+                            } else {
+                                LaunchedEffect(Unit) {
+                                    currentSubscreen = null
+                                }
+                            }
+                        }
+
                         Screen.Settings.route -> {
                             LaunchedEffect(Unit) {
                                 currentSubscreen = null
@@ -522,6 +544,12 @@ fun HisabMainApp(
                                 },
                                 onDetailStateChanged = { isDetail ->
                                     isDebtDetailActive = isDetail
+                                },
+                                selectedContactId = selectedDebtContactId,
+                                onSelectedContactChange = { selectedDebtContactId = it },
+                                onOpenLoanDetail = { loanId ->
+                                    selectedLoanIdForDetail = loanId
+                                    currentSubscreen = Screen.LoanDetail.route
                                 }
                             )
                         }

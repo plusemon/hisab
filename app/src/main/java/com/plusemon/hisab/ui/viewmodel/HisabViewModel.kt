@@ -1769,11 +1769,27 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun recordDebtPayment(id: Long, accountId: Long, paymentAmount: Double, note: String) {
+    fun recordDebtPayment(
+        id: Long,
+        accountId: Long,
+        paymentAmount: Double,
+        note: String,
+        dateTimestamp: Long = System.currentTimeMillis(),
+        isRecordOnly: Boolean = false
+    ) {
         val user = currentUser.value ?: return
         viewModelScope.launch {
             markSaving()
-            val repId = hisabRepository.recordLoanRepayment(id, user.id, accountId, paymentAmount, note)
+            val safeAccountId = if (accountId > 0L) accountId else (_accountsWithBalances.value.firstOrNull()?.account?.id ?: 1L)
+            val repId = hisabRepository.recordLoanRepayment(
+                loanId = id,
+                userId = user.id,
+                accountId = safeAccountId,
+                amount = paymentAmount,
+                note = note,
+                dateTimestamp = dateTimestamp,
+                isRecordOnly = isRecordOnly
+            )
             val updatedDebt = db.loanDebtDao().getDebtById(id, user.id)
             if (updatedDebt != null) {
                 try {
@@ -1792,6 +1808,96 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
             }
             markSaved()
             emitMessage(Localization.Key.MSG_DEBT_PAYMENT_SAVED)
+        }
+    }
+
+    fun updateLoanRepayment(
+        repayment: LoanRepayment,
+        newAccountId: Long,
+        newAmount: Double,
+        newDateTimestamp: Long,
+        newNote: String,
+        newIsRecordOnly: Boolean
+    ) {
+        val user = currentUser.value ?: return
+        viewModelScope.launch {
+            markSaving()
+            val safeAccountId = if (newAccountId > 0L) newAccountId else (_accountsWithBalances.value.firstOrNull()?.account?.id ?: repayment.accountId)
+            val result = hisabRepository.updateLoanRepayment(
+                repaymentId = repayment.id,
+                loanId = repayment.loanId,
+                userId = user.id,
+                newAccountId = safeAccountId,
+                newAmount = newAmount,
+                newDateTimestamp = newDateTimestamp,
+                newNote = newNote,
+                newIsRecordOnly = newIsRecordOnly
+            )
+            try {
+                result.deletedTransactionId?.let { deletedTxId ->
+                    firestoreRepository.deleteTransaction(user.id, deletedTxId)
+                }
+                result.savedTransaction?.let { savedTx ->
+                    firestoreRepository.saveTransaction(user.id, savedTx)
+                }
+                result.updatedRepayment?.let { updatedRep ->
+                    firestoreRepository.saveLoanRepayment(user.id, updatedRep)
+                }
+                result.updatedDebt?.let { updatedDebt ->
+                    firestoreRepository.saveLoanDebt(user.id, updatedDebt)
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("HisabViewModel", "Firestore update repayment error: ${e.message}")
+            }
+            markSaved()
+            emitMessage(Localization.Key.MSG_DEBT_PAYMENT_UPDATED)
+        }
+    }
+
+    fun updateLoanDebt(
+        loanId: Long,
+        personName: String,
+        phone: String,
+        accountId: Long,
+        amount: Double,
+        type: DebtType,
+        dueDate: Long?,
+        note: String,
+        createdAt: Long,
+        isRecordOnly: Boolean
+    ) {
+        val user = currentUser.value ?: return
+        viewModelScope.launch {
+            markSaving()
+            val safeAccountId = if (accountId > 0L) accountId else (_accountsWithBalances.value.firstOrNull()?.account?.id ?: 1L)
+            val result = hisabRepository.updateLoanDebt(
+                loanId = loanId,
+                userId = user.id,
+                personName = personName,
+                phone = phone,
+                accountId = safeAccountId,
+                amount = amount,
+                type = type,
+                dueDate = dueDate,
+                note = note,
+                createdAt = createdAt,
+                isRecordOnly = isRecordOnly
+            )
+            try {
+                result.deletedTransactionId?.let { deletedTxId ->
+                    firestoreRepository.deleteTransaction(user.id, deletedTxId)
+                }
+                result.savedTransaction?.let { savedTx ->
+                    firestoreRepository.saveTransaction(user.id, savedTx)
+                }
+                result.updatedDebt?.let { updatedDebt ->
+                    firestoreRepository.saveLoanDebt(user.id, updatedDebt)
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("HisabViewModel", "Firestore update loan debt error: ${e.message}")
+            }
+            markSaved()
+            emitMessage(Localization.Key.MSG_DEBT_UPDATED)
         }
     }
 

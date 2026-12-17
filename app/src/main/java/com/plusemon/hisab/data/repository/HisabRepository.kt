@@ -32,6 +32,19 @@ data class RecurringProcessResult(
     val updatedRules: List<RecurringRule> = emptyList()
 )
 
+data class RepaymentUpdateResult(
+    val updatedDebt: LoanDebt? = null,
+    val updatedRepayment: LoanRepayment? = null,
+    val savedTransaction: TransactionRecord? = null,
+    val deletedTransactionId: Long? = null
+)
+
+data class LoanDebtUpdateResult(
+    val updatedDebt: LoanDebt? = null,
+    val savedTransaction: TransactionRecord? = null,
+    val deletedTransactionId: Long? = null
+)
+
 class HisabRepository(
     private val db: AppDatabase
 ) {
@@ -154,9 +167,9 @@ class HisabRepository(
                 }
             }
 
-            // Repayments account adjustments (only for legacy records without linked transaction records):
+            // Repayments account adjustments (only for legacy records without linked transaction records and not record-only):
             for (rep in repayments) {
-                if (rep.transactionId == null) {
+                if (rep.transactionId == null && !rep.isRecordOnly) {
                     val loan = loanMap[rep.loanId]
                     if (loan != null) {
                         val curr = balanceMap[rep.accountId] ?: 0.0
@@ -364,57 +377,286 @@ class HisabRepository(
         loanDebtDao.insertDebt(finalDebt)
     }
 
-    suspend fun recordLoanRepayment(loanId: Long, userId: String, accountId: Long, amount: Double, note: String): Long = withContext(Dispatchers.IO) {
-        val debt = loanDebtDao.getDebtById(loanId, userId) ?: return@withContext 0L
+    suspend fun updateLoanDebt(
+        loanId: Long,
+        userId: String,
+        personName: String,
+        phone: String,
+        accountId: Long,
+        amount: Double,
+        type: DebtType,
+        dueDate: Long?,
+        note: String,
+        createdAt: Long,
+        isRecordOnly: Boolean
+    ): LoanDebtUpdateResult = withContext(Dispatchers.IO) {
+        val existing = loanDebtDao.getDebtById(loanId, userId) ?: return@withContext LoanDebtUpdateResult()
+        val trimmedName = personName.trim()
+        val trimmedPhone = phone.trim()
+        val trimmedNote = note.trim()
 
-        // Repayment transaction creation for account ledger reconciliation:
-        val txType = if (debt.type == DebtType.OWED_TO_ME) TransactionType.INCOME else TransactionType.EXPENSE
-        val catNameBn = if (debt.type == DebtType.OWED_TO_ME) "ধার ফেরত গ্রহণ" else "ধার পরিশোধ"
-        val catNameEn = if (debt.type == DebtType.OWED_TO_ME) "Loan Collection" else "Loan Repayment"
-        val catIcon = if (debt.type == DebtType.OWED_TO_ME) "savings" else "payment"
-        val catColor = if (debt.type == DebtType.OWED_TO_ME) "#0D9488" else "#F97316"
-
-        val catId = getOrCreateCategory(
-            userId = userId,
-            type = txType,
-            nameBn = catNameBn,
-            nameEn = catNameEn,
-            iconName = catIcon,
-            colorHex = catColor
-        )
-
-        val trimmedName = debt.personName.trim()
-        val txNote = when (debt.type) {
-            DebtType.OWED_TO_ME -> "ধার ফেরত গ্রহণ: $trimmedName ${if (note.isNotBlank()) "($note)" else ""}".trim()
-            DebtType.I_OWE -> "ধার পরিশোধ: $trimmedName ${if (note.isNotBlank()) "($note)" else ""}".trim()
+        var contactId = existing.contactId
+        if (contactId != 0L) {
+            val existingContact = contactDao.getContactById(contactId, userId)
+            if (existingContact != null && trimmedPhone.isNotBlank() && existingContact.phone != trimmedPhone) {
+                contactDao.updateContact(existingContact.copy(phone = trimmedPhone))
+            }
+        } else if (trimmedName.isNotBlank()) {
+            val matched = contactDao.getContactByName(trimmedName, userId)
+            if (matched != null) {
+                contactId = matched.id
+            }
         }
 
-        val now = System.currentTimeMillis()
-        val tx = TransactionRecord(
-            userId = userId,
+        var savedTx: TransactionRecord? = null
+        var deletedTxId: Long? = null
+        val newTxId: Long?
+
+        if (isRecordOnly) {
+            existing.transactionId?.let { oldTxId ->
+                transactionDao.deleteTransactionById(oldTxId, userId)
+                deletedTxId = oldTxId
+            }
+            newTxId = null
+        } else {
+            val txType = if (type == DebtType.OWED_TO_ME) TransactionType.EXPENSE else TransactionType.INCOME
+            val catNameBn = if (type == DebtType.OWED_TO_ME) "ধার প্রদান" else "ধার গ্রহণ"
+            val catNameEn = if (type == DebtType.OWED_TO_ME) "Loan Given" else "Loan Received"
+            val catIcon = if (type == DebtType.OWED_TO_ME) "payments" else "account_balance_wallet"
+            val catColor = if (type == DebtType.OWED_TO_ME) "#EF4444" else "#10B981"
+
+            val catId = getOrCreateCategory(
+                userId = userId,
+                type = txType,
+                nameBn = catNameBn,
+                nameEn = catNameEn,
+                iconName = catIcon,
+                colorHex = catColor
+            )
+            val txNote = when (type) {
+                DebtType.OWED_TO_ME -> "ধার প্রদান: $trimmedName ${if (trimmedNote.isNotBlank()) "($trimmedNote)" else ""}".trim()
+                DebtType.I_OWE -> "ধার গ্রহণ: $trimmedName ${if (trimmedNote.isNotBlank()) "($trimmedNote)" else ""}".trim()
+            }
+
+            val existingTx = existing.transactionId?.let { transactionDao.getTransactionById(it, userId) }
+            if (existingTx != null) {
+                val updatedTx = existingTx.copy(
+                    accountId = accountId,
+                    categoryId = catId,
+                    amount = amount,
+                    type = txType,
+                    dateTimestamp = createdAt,
+                    note = txNote
+                )
+                transactionDao.updateTransaction(updatedTx)
+                savedTx = updatedTx
+                newTxId = updatedTx.id
+            } else {
+                val tx = TransactionRecord(
+                    userId = userId,
+                    accountId = accountId,
+                    categoryId = catId,
+                    amount = amount,
+                    type = txType,
+                    dateTimestamp = createdAt,
+                    note = txNote
+                )
+                val insertedId = transactionDao.insertTransaction(tx)
+                savedTx = tx.copy(id = insertedId)
+                newTxId = insertedId
+            }
+        }
+
+        val repayments = loanRepaymentDao.getRepaymentsForLoanSync(loanId)
+        val totalPaid = repayments.sumOf { it.amount }
+        val settled = totalPaid >= amount
+
+        val updatedDebt = existing.copy(
+            contactId = contactId,
+            personName = trimmedName,
+            phone = trimmedPhone,
             accountId = accountId,
-            categoryId = catId,
             amount = amount,
-            type = txType,
-            dateTimestamp = now,
-            note = txNote
+            paidAmount = totalPaid,
+            type = type,
+            dueDate = dueDate,
+            note = trimmedNote,
+            isSettled = settled,
+            createdAt = createdAt,
+            transactionId = newTxId,
+            isRecordOnly = isRecordOnly
         )
-        val txId = transactionDao.insertTransaction(tx)
+        loanDebtDao.updateDebt(updatedDebt)
+        LoanDebtUpdateResult(
+            updatedDebt = updatedDebt,
+            savedTransaction = savedTx,
+            deletedTransactionId = deletedTxId
+        )
+    }
+
+    suspend fun recordLoanRepayment(
+        loanId: Long,
+        userId: String,
+        accountId: Long,
+        amount: Double,
+        note: String,
+        dateTimestamp: Long = System.currentTimeMillis(),
+        isRecordOnly: Boolean = false
+    ): Long = withContext(Dispatchers.IO) {
+        val debt = loanDebtDao.getDebtById(loanId, userId) ?: return@withContext 0L
+        val trimmedRepNote = note.trim()
+
+        val txId: Long? = if (isRecordOnly) {
+            null
+        } else {
+            // Repayment transaction creation for account ledger reconciliation:
+            val txType = if (debt.type == DebtType.OWED_TO_ME) TransactionType.INCOME else TransactionType.EXPENSE
+            val catNameBn = if (debt.type == DebtType.OWED_TO_ME) "ধার ফেরত গ্রহণ" else "ধার পরিশোধ"
+            val catNameEn = if (debt.type == DebtType.OWED_TO_ME) "Loan Collection" else "Loan Repayment"
+            val catIcon = if (debt.type == DebtType.OWED_TO_ME) "savings" else "payment"
+            val catColor = if (debt.type == DebtType.OWED_TO_ME) "#0D9488" else "#F97316"
+
+            val catId = getOrCreateCategory(
+                userId = userId,
+                type = txType,
+                nameBn = catNameBn,
+                nameEn = catNameEn,
+                iconName = catIcon,
+                colorHex = catColor
+            )
+
+            val trimmedName = debt.personName.trim()
+            val txNote = when (debt.type) {
+                DebtType.OWED_TO_ME -> "ধার ফেরত গ্রহণ: $trimmedName ${if (trimmedRepNote.isNotBlank()) "($trimmedRepNote)" else ""}".trim()
+                DebtType.I_OWE -> "ধার পরিশোধ: $trimmedName ${if (trimmedRepNote.isNotBlank()) "($trimmedRepNote)" else ""}".trim()
+            }
+
+            val tx = TransactionRecord(
+                userId = userId,
+                accountId = accountId,
+                categoryId = catId,
+                amount = amount,
+                type = txType,
+                dateTimestamp = dateTimestamp,
+                note = txNote
+            )
+            transactionDao.insertTransaction(tx)
+        }
 
         val repayment = LoanRepayment(
             userId = userId,
             loanId = loanId,
             accountId = accountId,
             amount = amount,
-            dateTimestamp = now,
-            note = note,
-            transactionId = txId
+            dateTimestamp = dateTimestamp,
+            note = trimmedRepNote,
+            transactionId = txId,
+            isRecordOnly = isRecordOnly
         )
         val repId = loanRepaymentDao.insertRepayment(repayment)
-        val newPaid = debt.paidAmount + amount
+        val allRepayments = loanRepaymentDao.getRepaymentsForLoanSync(loanId)
+        val newPaid = allRepayments.sumOf { it.amount }
         val settled = newPaid >= debt.amount
         loanDebtDao.recordRepayment(loanId, userId, newPaid, settled)
         repId
+    }
+
+    suspend fun updateLoanRepayment(
+        repaymentId: Long,
+        loanId: Long,
+        userId: String,
+        newAccountId: Long,
+        newAmount: Double,
+        newDateTimestamp: Long,
+        newNote: String,
+        newIsRecordOnly: Boolean
+    ): RepaymentUpdateResult = withContext(Dispatchers.IO) {
+        val debt = loanDebtDao.getDebtById(loanId, userId) ?: return@withContext RepaymentUpdateResult()
+        val existingRep = loanRepaymentDao.getRepaymentById(repaymentId) ?: return@withContext RepaymentUpdateResult()
+        val trimmedRepNote = newNote.trim()
+
+        var savedTx: TransactionRecord? = null
+        var deletedTxId: Long? = null
+        val finalTxId: Long?
+
+        if (newIsRecordOnly) {
+            existingRep.transactionId?.let { oldTxId ->
+                transactionDao.deleteTransactionById(oldTxId, userId)
+                deletedTxId = oldTxId
+            }
+            finalTxId = null
+        } else {
+            val txType = if (debt.type == DebtType.OWED_TO_ME) TransactionType.INCOME else TransactionType.EXPENSE
+            val catNameBn = if (debt.type == DebtType.OWED_TO_ME) "ধার ফেরত গ্রহণ" else "ধার পরিশোধ"
+            val catNameEn = if (debt.type == DebtType.OWED_TO_ME) "Loan Collection" else "Loan Repayment"
+            val catIcon = if (debt.type == DebtType.OWED_TO_ME) "savings" else "payment"
+            val catColor = if (debt.type == DebtType.OWED_TO_ME) "#0D9488" else "#F97316"
+
+            val catId = getOrCreateCategory(
+                userId = userId,
+                type = txType,
+                nameBn = catNameBn,
+                nameEn = catNameEn,
+                iconName = catIcon,
+                colorHex = catColor
+            )
+
+            val trimmedName = debt.personName.trim()
+            val txNote = when (debt.type) {
+                DebtType.OWED_TO_ME -> "ধার ফেরত গ্রহণ: $trimmedName ${if (trimmedRepNote.isNotBlank()) "($trimmedRepNote)" else ""}".trim()
+                DebtType.I_OWE -> "ধার পরিশোধ: $trimmedName ${if (trimmedRepNote.isNotBlank()) "($trimmedRepNote)" else ""}".trim()
+            }
+
+            val existingTx = existingRep.transactionId?.let { transactionDao.getTransactionById(it, userId) }
+            if (existingTx != null) {
+                val updatedTx = existingTx.copy(
+                    accountId = newAccountId,
+                    categoryId = catId,
+                    amount = newAmount,
+                    type = txType,
+                    dateTimestamp = newDateTimestamp,
+                    note = txNote
+                )
+                transactionDao.updateTransaction(updatedTx)
+                savedTx = updatedTx
+                finalTxId = updatedTx.id
+            } else {
+                val tx = TransactionRecord(
+                    userId = userId,
+                    accountId = newAccountId,
+                    categoryId = catId,
+                    amount = newAmount,
+                    type = txType,
+                    dateTimestamp = newDateTimestamp,
+                    note = txNote
+                )
+                val insertedId = transactionDao.insertTransaction(tx)
+                savedTx = tx.copy(id = insertedId)
+                finalTxId = insertedId
+            }
+        }
+
+        val updatedRep = existingRep.copy(
+            accountId = newAccountId,
+            amount = newAmount,
+            dateTimestamp = newDateTimestamp,
+            note = trimmedRepNote,
+            transactionId = finalTxId,
+            isRecordOnly = newIsRecordOnly
+        )
+        loanRepaymentDao.updateRepayment(updatedRep)
+
+        val allRepayments = loanRepaymentDao.getRepaymentsForLoanSync(loanId)
+        val newPaid = allRepayments.sumOf { it.amount }
+        val settled = newPaid >= debt.amount
+        loanDebtDao.recordRepayment(loanId, userId, newPaid, settled)
+
+        RepaymentUpdateResult(
+            updatedDebt = loanDebtDao.getDebtById(loanId, userId),
+            updatedRepayment = updatedRep,
+            savedTransaction = savedTx,
+            deletedTransactionId = deletedTxId
+        )
     }
 
     suspend fun deleteLoanRepayment(repaymentId: Long, loanId: Long, userId: String): LoanDebt? = withContext(Dispatchers.IO) {
@@ -427,7 +669,8 @@ class HisabRepository(
         }
         loanRepaymentDao.deleteRepayment(repaymentId)
 
-        val newPaid = (debt.paidAmount - rep.amount).coerceAtLeast(0.0)
+        val remainingRepayments = loanRepaymentDao.getRepaymentsForLoanSync(loanId)
+        val newPaid = remainingRepayments.sumOf { it.amount }.coerceAtLeast(0.0)
         val settled = newPaid >= debt.amount
         loanDebtDao.recordRepayment(loanId, userId, newPaid, settled)
         loanDebtDao.getDebtById(loanId, userId)

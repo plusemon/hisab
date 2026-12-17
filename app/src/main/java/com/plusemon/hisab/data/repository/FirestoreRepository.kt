@@ -858,6 +858,7 @@ class FirestoreRepositoryImpl(
                 "dateTimestamp" to repayment.dateTimestamp,
                 "note" to repayment.note,
                 "transactionId" to repayment.transactionId,
+                "isRecordOnly" to repayment.isRecordOnly,
                 "updatedAt" to System.currentTimeMillis()
             )
             firestore.collection(COLLECTION_USERS)
@@ -1536,6 +1537,7 @@ class FirestoreRepositoryImpl(
                         val dateTimestamp = doc.safeLong("dateTimestamp") ?: System.currentTimeMillis()
                         val note = doc.safeString("note") ?: ""
                         val transactionId = doc.safeLong("transactionId")
+                        val isRecordOnly = doc.safeBoolean("isRecordOnly") ?: false
                         if (!repaymentsMap.containsKey(id)) {
                             repaymentsMap[id] = LoanRepayment(
                                 id = id,
@@ -1545,7 +1547,8 @@ class FirestoreRepositoryImpl(
                                 amount = amount,
                                 dateTimestamp = dateTimestamp,
                                 note = note,
-                                transactionId = transactionId
+                                transactionId = transactionId,
+                                isRecordOnly = isRecordOnly
                             )
                         }
                     }
@@ -2631,6 +2634,7 @@ class FirestoreRepositoryImpl(
                         val dateTimestamp = doc.safeLong("dateTimestamp") ?: System.currentTimeMillis()
                         val note = doc.safeString("note") ?: ""
                         val transactionId = doc.safeLong("transactionId")
+                        val isRecordOnly = doc.safeBoolean("isRecordOnly") ?: false
                         if (!remoteRepaymentsMap.containsKey(id)) {
                             remoteRepaymentsMap[id] = LoanRepayment(
                                 id = id,
@@ -2640,7 +2644,8 @@ class FirestoreRepositoryImpl(
                                 amount = amount,
                                 dateTimestamp = dateTimestamp,
                                 note = note,
-                                transactionId = transactionId
+                                transactionId = transactionId,
+                                isRecordOnly = isRecordOnly
                             )
                         }
                     }
@@ -2680,6 +2685,7 @@ class FirestoreRepositoryImpl(
                             "dateTimestamp" to r.dateTimestamp,
                             "note" to r.note,
                             "transactionId" to r.transactionId,
+                            "isRecordOnly" to r.isRecordOnly,
                             "updatedAt" to System.currentTimeMillis()
                         )
                         batch.set(docRef, data, SetOptions.merge())

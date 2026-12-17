@@ -10,6 +10,7 @@ sealed class Screen(val route: String) {
     object BudgetsAndGoals : Screen("budgets_goals")
     object BudgetDetail : Screen("budget_detail")
     object Debts : Screen("debts")
+    object LoanDetail : Screen("loan_detail")
     object Reports : Screen("reports")
     object More : Screen("more")
     object Recurring : Screen("recurring")

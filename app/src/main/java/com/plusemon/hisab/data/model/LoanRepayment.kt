@@ -31,5 +31,6 @@ data class LoanRepayment(
     val amount: Double,
     val dateTimestamp: Long = System.currentTimeMillis(),
     val note: String = "",
-    val transactionId: Long? = null
+    val transactionId: Long? = null,
+    val isRecordOnly: Boolean = false
 )
