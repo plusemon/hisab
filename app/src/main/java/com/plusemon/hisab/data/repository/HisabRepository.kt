@@ -274,8 +274,72 @@ class HisabRepository(
         contactDao.insertContact(contact)
     }
 
-    suspend fun updateContact(contact: Contact) = withContext(Dispatchers.IO) {
-        contactDao.updateContact(contact)
+    suspend fun updateContact(contact: Contact): List<LoanDebt> = withContext(Dispatchers.IO) {
+        val previous = contactDao.getContactById(contact.id, contact.userId)
+        val trimmedContact = contact.copy(
+            name = contact.name.trim(),
+            phone = contact.phone.trim()
+        )
+        contactDao.updateContact(trimmedContact)
+
+        val allDebts = loanDebtDao.getAllDebtsList(trimmedContact.userId)
+        val affected = allDebts.filter { debt ->
+            debt.contactId == trimmedContact.id ||
+                (debt.contactId == 0L && previous != null && debt.personName.equals(previous.name, ignoreCase = true))
+        }
+        val updatedDebts = mutableListOf<LoanDebt>()
+        affected.forEach { debt ->
+            val nextPhone = if (trimmedContact.phone.isNotBlank()) trimmedContact.phone else debt.phone
+            val updated = debt.copy(
+                contactId = trimmedContact.id,
+                personName = trimmedContact.name,
+                phone = nextPhone
+            )
+            if (updated != debt) {
+                loanDebtDao.updateDebt(updated)
+                updatedDebts.add(updated)
+            }
+        }
+        updatedDebts
+    }
+
+    suspend fun ensureContactForPerson(
+        userId: String,
+        personName: String,
+        phone: String
+    ): Pair<Contact, List<LoanDebt>> = withContext(Dispatchers.IO) {
+        val trimmedName = personName.trim().ifBlank { "Unknown" }
+        val trimmedPhone = phone.trim()
+        val existing = contactDao.getContactByName(trimmedName, userId)
+        val resolvedContact = if (existing != null) {
+            if (trimmedPhone.isNotBlank() && existing.phone.isBlank()) {
+                val updated = existing.copy(phone = trimmedPhone)
+                contactDao.updateContact(updated)
+                updated
+            } else {
+                existing
+            }
+        } else {
+            val newContact = Contact(userId = userId, name = trimmedName, phone = trimmedPhone)
+            val newId = contactDao.insertContact(newContact)
+            newContact.copy(id = newId)
+        }
+
+        val allDebts = loanDebtDao.getAllDebtsList(userId)
+        val updatedDebts = mutableListOf<LoanDebt>()
+        allDebts.filter { debt ->
+            debt.contactId == 0L && debt.personName.equals(trimmedName, ignoreCase = true)
+        }.forEach { debt ->
+            val updated = debt.copy(
+                contactId = resolvedContact.id,
+                personName = resolvedContact.name,
+                phone = debt.phone.ifBlank { resolvedContact.phone }
+            )
+            loanDebtDao.updateDebt(updated)
+            updatedDebts.add(updated)
+        }
+
+        Pair(resolvedContact, updatedDebts)
     }
 
     suspend fun deleteContact(id: Long, userId: String) = withContext(Dispatchers.IO) {

@@ -1711,14 +1711,34 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         val user = currentUser.value ?: return
         viewModelScope.launch {
             markSaving()
-            hisabRepository.updateContact(contact)
+            val trimmed = contact.copy(name = contact.name.trim(), phone = contact.phone.trim())
+            val updatedDebts = hisabRepository.updateContact(trimmed)
             try {
-                firestoreRepository.saveContact(user.id, contact)
+                firestoreRepository.saveContact(user.id, trimmed)
+                updatedDebts.forEach { debt ->
+                    firestoreRepository.saveLoanDebt(user.id, debt)
+                }
             } catch (e: Exception) {
                 android.util.Log.w("HisabViewModel", "Firestore update contact error: ${e.message}")
             }
             markSaved()
             emitMessage(Localization.Key.MSG_CONTACT_UPDATED)
+        }
+    }
+
+    fun ensureContactForPerson(personName: String, phone: String, onResolved: (Long) -> Unit) {
+        val user = currentUser.value ?: return
+        viewModelScope.launch {
+            val (contact, updatedDebts) = hisabRepository.ensureContactForPerson(user.id, personName, phone)
+            try {
+                firestoreRepository.saveContact(user.id, contact)
+                updatedDebts.forEach { debt ->
+                    firestoreRepository.saveLoanDebt(user.id, debt)
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("HisabViewModel", "Firestore ensure contact error: ${e.message}")
+            }
+            onResolved(contact.id)
         }
     }
 

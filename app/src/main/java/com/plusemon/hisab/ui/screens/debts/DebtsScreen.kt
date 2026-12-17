@@ -187,11 +187,16 @@ fun DebtsScreen(
     val coroutineScope = rememberCoroutineScope()
 
     val allDebts by viewModel.loansDebts.collectAsState()
+    val allRepayments by viewModel.loanRepayments.collectAsState()
     val contacts by viewModel.contacts.collectAsState()
     val vendors by viewModel.vendors.collectAsState()
     val shopCreditPurchases by viewModel.shopCreditPurchases.collectAsState()
     val shopCreditPayments by viewModel.shopCreditPayments.collectAsState()
     val accounts by viewModel.accountsWithBalances.collectAsState()
+
+    val repaymentsByLoanId = remember(allRepayments) {
+        allRepayments.groupBy { it.loanId }
+    }
 
     var selectedVendorId by remember { mutableStateOf<Long?>(null) }
 
@@ -211,12 +216,12 @@ fun DebtsScreen(
     var editingVendorPhone by remember { mutableStateOf<Vendor?>(null) }
 
     if (editingContactPhone != null) {
-        EditContactPhoneDialog(
+        EditContactDetailsDialog(
             contact = editingContactPhone!!,
             isBangla = isBn,
             onDismiss = { editingContactPhone = null },
-            onSave = { newPhone ->
-                viewModel.updateContact(editingContactPhone!!.copy(phone = newPhone))
+            onSave = { newName, newPhone ->
+                viewModel.updateContact(editingContactPhone!!.copy(name = newName, phone = newPhone))
                 editingContactPhone = null
             }
         )
@@ -396,29 +401,25 @@ fun DebtsScreen(
                         if (phoneToCall.isNotBlank()) {
                             IconButton(
                                 onClick = { ContactUtils.dialPhoneNumber(context, phoneToCall, isBn) },
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .testTag("topbar_call_contact_btn")
+                                modifier = Modifier.testTag("topbar_call_contact_btn")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Call,
                                     contentDescription = if (isBn) "কল করুন" else "Call",
                                     tint = IncomeGreen,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
                         IconButton(
                             onClick = { editingContactPhone = activeContact },
-                            modifier = Modifier
-                                .size(40.dp)
-                                .testTag("edit_contact_phone_btn")
+                            modifier = Modifier.testTag("edit_contact_phone_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
-                                contentDescription = if (isBn) "নম্বর এডিট করুন" else "Edit Phone",
+                                contentDescription = if (isBn) "কন্টাক্ট এডিট করুন" else "Edit Contact",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
@@ -559,6 +560,7 @@ fun DebtsScreen(
                         DebtsOverviewContent(
                             contacts = contacts,
                             debts = allDebts,
+                            repaymentsByLoanId = repaymentsByLoanId,
                             accounts = accounts,
                             totalReceivable = totalOwedToMe,
                             totalPayable = totalIOwe,
@@ -567,6 +569,18 @@ fun DebtsScreen(
                             hideBalances = hideBalances,
                             currencySymbol = currSymbol,
                             onContactClick = { contactId -> onSelectedContactChange(contactId) },
+                            onContactSummaryClick = { summary ->
+                                if (summary.isVirtual || summary.contact.id <= 0L) {
+                                    viewModel.ensureContactForPerson(
+                                        personName = summary.contact.name,
+                                        phone = summary.effectivePhone
+                                    ) { realId ->
+                                        onSelectedContactChange(realId)
+                                    }
+                                } else {
+                                    onSelectedContactChange(summary.contact.id)
+                                }
+                            },
                             onAddDebtClick = { showAddLoanBottomSheet = true },
                             onRecordPayment = { debt -> recordingPaymentDebt = debt },
                             onSettleFull = { debt -> settlingFullDebt = debt },
@@ -592,7 +606,11 @@ fun DebtsScreen(
             } else if (selectedContactId != null && activeContact != null) {
                 ContactLedgerContent(
                     contact = activeContact,
-                    debts = allDebts.filter { it.contactId == activeContact.id || it.personName.equals(activeContact.name, true) },
+                    debts = allDebts.filter {
+                        it.contactId == activeContact.id ||
+                            (it.contactId == 0L && it.personName.trim().equals(activeContact.name.trim(), ignoreCase = true))
+                    },
+                    repaymentsByLoanId = repaymentsByLoanId,
                     accounts = accounts,
                     isBangla = isBn,
                     useBnDigits = useBnDigits,
@@ -605,6 +623,9 @@ fun DebtsScreen(
                     onAddEntryClick = { showAddLoanBottomSheet = true },
                     onUpdateContactPhone = { updatedContact, newPhone ->
                         viewModel.updateContact(updatedContact.copy(phone = newPhone))
+                    },
+                    onUpdateContactDetails = { updatedContact, newName, newPhone ->
+                        viewModel.updateContact(updatedContact.copy(name = newName, phone = newPhone))
                     }
                 )
             } else if (selectedVendorId != null && activeVendor != null) {
@@ -734,6 +755,7 @@ fun DebtStatusBadge(
 fun DebtsOverviewContent(
     contacts: List<Contact>,
     debts: List<LoanDebt>,
+    repaymentsByLoanId: Map<Long, List<LoanRepayment>> = emptyMap(),
     accounts: List<AccountWithBalance>,
     totalReceivable: Double,
     totalPayable: Double,
@@ -742,6 +764,7 @@ fun DebtsOverviewContent(
     hideBalances: Boolean,
     currencySymbol: String,
     onContactClick: (Long) -> Unit,
+    onContactSummaryClick: (ContactSummaryUi) -> Unit = { onContactClick(it.contact.id) },
     onAddDebtClick: () -> Unit,
     onRecordPayment: (LoanDebt) -> Unit,
     onSettleFull: (LoanDebt) -> Unit,
@@ -751,7 +774,7 @@ fun DebtsOverviewContent(
     val isBn = isBangla
     val context = LocalContext.current
     var selectedStatus by remember { mutableStateOf(DebtStatusFilter.ALL) }
-    var viewMode by remember { mutableStateOf(DebtViewMode.ALL_RECORDS) }
+    var viewMode by remember { mutableStateOf(DebtViewMode.BY_CONTACT) }
     var selectedTypeFilter by remember { mutableStateOf(DebtTypeFilter.ALL) }
     var searchQuery by remember { mutableStateOf("") }
 
@@ -786,42 +809,16 @@ fun DebtsOverviewContent(
         )
     }
 
-    // Filter contact summaries
-    val contactSummaries = remember(contacts, debts, selectedStatus, selectedTypeFilter, searchQuery) {
-        contacts.mapNotNull { contact ->
-            val cDebts = debts.filter { it.contactId == contact.id || it.personName.equals(contact.name, true) }
-            val visibleDebts = cDebts.filter { debt ->
-                val matchesStatus = when (selectedStatus) {
-                    DebtStatusFilter.ALL -> true
-                    DebtStatusFilter.UNPAID -> !debt.isSettled
-                    DebtStatusFilter.PAID -> debt.isSettled
-                }
-                val matchesType = when (selectedTypeFilter) {
-                    DebtTypeFilter.ALL -> true
-                    DebtTypeFilter.OWED_TO_ME -> debt.type == DebtType.OWED_TO_ME
-                    DebtTypeFilter.I_OWE -> debt.type == DebtType.I_OWE
-                }
-                matchesStatus && matchesType
-            }
-
-            if (selectedStatus != DebtStatusFilter.ALL && visibleDebts.isEmpty()) {
-                null
-            } else {
-                val owedToMe = cDebts.filter { it.type == DebtType.OWED_TO_ME && !it.isSettled }.sumOf { it.remainingAmount }
-                val iOwe = cDebts.filter { it.type == DebtType.I_OWE && !it.isSettled }.sumOf { it.remainingAmount }
-                val net = owedToMe - iOwe
-                val unpaidNum = cDebts.count { !it.isSettled }
-                val settledNum = cDebts.count { it.isSettled }
-
-                val matchesSearch = searchQuery.isBlank() ||
-                    contact.name.contains(searchQuery, ignoreCase = true) ||
-                    contact.phone.contains(searchQuery, ignoreCase = true)
-
-                if (matchesSearch) {
-                    Quadruple(contact, net, unpaidNum, settledNum)
-                } else null
-            }
-        }.sortedByDescending { kotlin.math.abs(it.second) }
+    // Group & filter contact summaries (including any orphan debts without a matching Contact row)
+    val contactSummaries = remember(contacts, debts, repaymentsByLoanId, selectedStatus, selectedTypeFilter, searchQuery) {
+        buildContactSummaries(
+            contacts = contacts,
+            debts = debts,
+            repaymentsByLoanId = repaymentsByLoanId,
+            selectedStatus = selectedStatus,
+            selectedTypeFilter = selectedTypeFilter,
+            searchQuery = searchQuery
+        )
     }
 
     LazyColumn(
@@ -1123,15 +1120,15 @@ fun DebtsOverviewContent(
             }
         }
 
-        // Search Bar (if more than 2 debts exist)
-        if (allCount > 2) {
+        // Search Bar (shown whenever there is at least one contact or debt)
+        if (allCount > 0 || contacts.isNotEmpty()) {
             item {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     placeholder = {
                         Text(
-                            text = if (isBn) "নাম, ফোন নম্বর বা নোট লিখে খুঁজুন..." else "Search by person, phone, note...",
+                            text = if (isBn) "কন্টাক্টের নাম, ফোন বা নোট খুঁজুন..." else "Search by contact, phone, note...",
                             fontSize = 13.sp
                         )
                     },
@@ -1140,8 +1137,12 @@ fun DebtsOverviewContent(
                     },
                     trailingIcon = {
                         if (searchQuery.isNotBlank()) {
-                            IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = if (isBn) "মুছুন" else "Clear",
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         }
                     },
@@ -1185,6 +1186,7 @@ fun DebtsOverviewContent(
                 items(filteredDebts, key = { it.id }) { debt ->
                     LoanDebtItemCard(
                         debt = debt,
+                        repayments = repaymentsByLoanId[debt.id].orEmpty(),
                         isBangla = isBn,
                         useBnDigits = useBnDigits,
                         hideBalances = hideBalances,
@@ -1201,154 +1203,47 @@ fun DebtsOverviewContent(
                 }
             }
         } else {
-            // By Contact View
+            // By Contact View (Default)
             if (contactSummaries.isEmpty()) {
                 item {
+                    val emptyTitle = when {
+                        searchQuery.isNotBlank() -> if (isBn) "কোনো কন্টাক্ট পাওয়া যায়নি" else "No Contacts Found"
+                        selectedStatus == DebtStatusFilter.UNPAID -> if (isBn) "কোনো বাকি নেই!" else "No Pending Debts!"
+                        selectedStatus == DebtStatusFilter.PAID -> if (isBn) "কোনো পরিশোধিত হিসাব নেই" else "No Settled Debts"
+                        else -> Localization.getString(Localization.Key.EMPTY_DEBTS, isBn)
+                    }
+                    val emptyDesc = when {
+                        searchQuery.isNotBlank() -> if (isBn) "অন্য নাম, নম্বর বা নোট দিয়ে খুঁজে দেখুন।" else "Try searching with a different name, phone, or note."
+                        selectedStatus == DebtStatusFilter.UNPAID -> if (isBn) "চমৎকার! কারো সাথে কোনো অপরিশোধিত ধার বা দেনা বাকি নেই।" else "Awesome! You have no unpaid contacts."
+                        selectedStatus == DebtStatusFilter.PAID -> if (isBn) "কোনো হিসাব সম্পূর্ণ পরিশোধ হলে সেই কন্টাক্ট এখানে দেখাবে।" else "Contacts with fully settled accounts appear here."
+                        else -> if (isBn) "নতুন ধার বা দেনা যোগ করলে প্রতিটি ব্যক্তির নামে আলাদা কন্টাক্ট ফোল্ডার তৈরি হবে।" else "Add a loan or debt to organize entries under each contact."
+                    }
                     EmptyStateView(
-                        icon = Icons.Default.People,
-                        title = Localization.getString(Localization.Key.EMPTY_DEBTS, isBn),
-                        description = if (isBn) "এই ফিল্টারে কোনো কন্টাক্ট পাওয়া যায়নি।" else "No contacts match the current filter.",
-                        actionLabel = if (isBn) "+ নতুন ধার যোগ করুন" else "+ Record Loan/Debt",
+                        icon = if (selectedStatus == DebtStatusFilter.UNPAID) Icons.Default.CheckCircle else Icons.Default.People,
+                        title = emptyTitle,
+                        description = emptyDesc,
+                        actionLabel = if (isBn) "+ নতুন হিসাব যোগ করুন" else "+ Record Loan/Debt",
                         onActionClick = onAddDebtClick
                     )
                 }
             } else {
-                items(contactSummaries, key = { it.first.id }) { (contact, net, unpaidNum, settledNum) ->
-                    val isReceivable = net > 0
-                    val isPayable = net < 0
-                    val badgeColor = when {
-                        isReceivable -> IncomeGreen
-                        isPayable -> ExpenseRed
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onContactClick(contact.id) }
-                            .testTag("contact_summary_card_${contact.id}"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = null,
-                                    tint = badgeColor,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(14.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = contact.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (unpaidNum > 0) {
-                                        Surface(
-                                            shape = RoundedCornerShape(4.dp),
-                                            color = Color(0xFFFEF3C7)
-                                        ) {
-                                            Text(
-                                                text = "${if (isBn) "বাকি:" else "Unpaid:"} $unpaidNum",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFFB45309),
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                    }
-                                    if (settledNum > 0) {
-                                        Surface(
-                                            shape = RoundedCornerShape(4.dp),
-                                            color = Color(0xFFDCFCE7)
-                                        ) {
-                                            Text(
-                                                text = "${if (isBn) "পরিশোধিত:" else "Paid:"} $settledNum",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFF15803D),
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                            )
-                                        }
-                                    }
-                                    if (unpaidNum == 0 && settledNum == 0) {
-                                        Text(
-                                            text = if (isBn) "কোনো লেনদেন নেই" else "No entries",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (contact.phone.isNotBlank()) {
-                                IconButton(
-                                    onClick = { ContactUtils.dialPhoneNumber(context, contact.phone, isBn) },
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .testTag("quick_call_${contact.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Call,
-                                        contentDescription = if (isBn) "কল করুন" else "Call",
-                                        tint = IncomeGreen,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                            }
-
-                            Column(horizontalAlignment = Alignment.End) {
-                                CurrencyAmountText(
-                                    amount = kotlin.math.abs(net),
-                                    currencySymbol = currencySymbol,
-                                    useBanglaDigits = useBnDigits,
-                                    hideBalances = hideBalances,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = badgeColor
-                                )
-                                Text(
-                                    text = when {
-                                        isReceivable -> if (isBn) "পাবেন" else "Receivable"
-                                        isPayable -> if (isBn) "দেবেন" else "Payable"
-                                        else -> if (isBn) "পরিশোধিত" else "Settled"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = badgeColor,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
+                items(contactSummaries, key = { it.contact.id }) { summary ->
+                    ContactSummaryCard(
+                        summary = summary,
+                        isBangla = isBn,
+                        useBnDigits = useBnDigits,
+                        hideBalances = hideBalances,
+                        currencySymbol = currencySymbol,
+                        onClick = { onContactSummaryClick(summary) },
+                        onCallClick = if (summary.effectivePhone.isNotBlank()) {
+                            { ContactUtils.dialPhoneNumber(context, summary.effectivePhone, isBn) }
+                        } else null
+                    )
                 }
             }
         }
     }
 }
-
-private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
 fun EditContactPhoneDialog(
@@ -1518,6 +1413,7 @@ fun EditContactPhoneDialog(
 fun ContactLedgerContent(
     contact: Contact,
     debts: List<LoanDebt>,
+    repaymentsByLoanId: Map<Long, List<LoanRepayment>> = emptyMap(),
     accounts: List<AccountWithBalance>,
     isBangla: Boolean,
     useBnDigits: Boolean,
@@ -1528,18 +1424,25 @@ fun ContactLedgerContent(
     onDeleteDebt: (LoanDebt) -> Unit,
     onAddEntryClick: () -> Unit,
     onUpdateContactPhone: ((Contact, String) -> Unit)? = null,
+    onUpdateContactDetails: ((Contact, String, String) -> Unit)? = null,
     onOpenDebtDetails: (LoanDebt) -> Unit = {}
 ) {
     val isBn = isBangla
     val context = LocalContext.current
-    var showEditPhoneDialog by remember { mutableStateOf(false) }
+    var showEditContactDialog by remember { mutableStateOf(false) }
     var selectedStatus by remember { mutableStateOf(DebtStatusFilter.ALL) }
 
     val phoneToCall = contact.phone.ifBlank { debts.firstOrNull { it.phone.isNotBlank() }?.phone ?: "" }
+    val contactPhotoUri = remember(contact.name, phoneToCall) {
+        ContactUtils.findContactPhotoUri(context, contact.name, phoneToCall)
+    }
 
     val allCount = debts.size
     val unpaidCount = debts.count { !it.isSettled }
     val settledCount = debts.count { it.isSettled }
+    val totalRepaymentsCount = remember(debts, repaymentsByLoanId) {
+        debts.sumOf { repaymentsByLoanId[it.id]?.size ?: 0 }
+    }
 
     val filteredDebts = remember(debts, selectedStatus) {
         when (selectedStatus) {
@@ -1553,14 +1456,18 @@ fun ContactLedgerContent(
         )
     }
 
-    if (showEditPhoneDialog) {
-        EditContactPhoneDialog(
+    if (showEditContactDialog) {
+        EditContactDetailsDialog(
             contact = contact,
             isBangla = isBn,
-            onDismiss = { showEditPhoneDialog = false },
-            onSave = { newPhone ->
-                onUpdateContactPhone?.invoke(contact, newPhone)
-                showEditPhoneDialog = false
+            onDismiss = { showEditContactDialog = false },
+            onSave = { newName, newPhone ->
+                if (onUpdateContactDetails != null) {
+                    onUpdateContactDetails(contact, newName, newPhone)
+                } else {
+                    onUpdateContactPhone?.invoke(contact, newPhone)
+                }
+                showEditContactDialog = false
             }
         )
     }
@@ -1588,20 +1495,11 @@ fun ContactLedgerContent(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
+                        ContactAvatar(
+                            name = contact.name,
+                            photoUri = contactPhotoUri,
+                            size = 48.dp
+                        )
 
                         Spacer(modifier = Modifier.width(14.dp))
 
@@ -1641,6 +1539,20 @@ fun ContactLedgerContent(
                                 )
                             }
                         }
+
+                        if (onUpdateContactDetails != null || onUpdateContactPhone != null) {
+                            IconButton(
+                                onClick = { showEditContactDialog = true },
+                                modifier = Modifier.testTag("contact_card_edit_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = if (isBn) "কন্টাক্ট এডিট করুন" else "Edit Contact",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -1675,9 +1587,9 @@ fun ContactLedgerContent(
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
-                        } else if (onUpdateContactPhone != null) {
+                        } else if (onUpdateContactDetails != null || onUpdateContactPhone != null) {
                             OutlinedButton(
-                                onClick = { showEditPhoneDialog = true },
+                                onClick = { showEditContactDialog = true },
                                 shape = RoundedCornerShape(12.dp),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
                                 colors = ButtonDefaults.outlinedButtonColors(
@@ -1731,6 +1643,18 @@ fun ContactLedgerContent(
                     }
                 }
             }
+        }
+
+        // Contact Financial Summary Card (Net, Receivable, Payable, Paid)
+        item {
+            ContactFinancialSummaryCard(
+                debts = debts,
+                totalRepaymentsCount = totalRepaymentsCount,
+                isBangla = isBn,
+                useBnDigits = useBnDigits,
+                hideBalances = hideBalances,
+                currencySymbol = currencySymbol
+            )
         }
 
         // Status Filter Tabs inside Contact Ledger
@@ -1810,7 +1734,7 @@ fun ContactLedgerContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isBn) "লেনদেনের হিসাবসমূহ" else "Entries List",
+                    text = if (isBn) "হিসাবের এন্ট্রিসমূহ (${filteredDebts.size})" else "Account Entries (${filteredDebts.size})",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -1841,6 +1765,7 @@ fun ContactLedgerContent(
             items(filteredDebts, key = { it.id }) { debt ->
                 LoanDebtItemCard(
                     debt = debt,
+                    repayments = repaymentsByLoanId[debt.id].orEmpty(),
                     isBangla = isBn,
                     useBnDigits = useBnDigits,
                     hideBalances = hideBalances,
@@ -1862,6 +1787,7 @@ fun ContactLedgerContent(
 @Composable
 fun LoanDebtItemCard(
     debt: LoanDebt,
+    repayments: List<LoanRepayment> = emptyList(),
     isBangla: Boolean,
     useBnDigits: Boolean,
     hideBalances: Boolean,
@@ -1949,9 +1875,7 @@ fun LoanDebtItemCard(
 
                 IconButton(
                     onClick = onDelete,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .testTag("delete_debt_${debt.id}")
+                    modifier = Modifier.testTag("delete_debt_${debt.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
@@ -2006,9 +1930,7 @@ fun LoanDebtItemCard(
                     if (debt.phone.isNotBlank() && onCallContact != null) {
                         IconButton(
                             onClick = onCallContact,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .testTag("call_debt_person_${debt.id}")
+                            modifier = Modifier.testTag("call_debt_person_${debt.id}")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Call,
@@ -2191,11 +2113,14 @@ fun LoanDebtItemCard(
                 }
             }
 
-            // Transaction History Tap Row
+            // Transaction History Tap Row with live repayment summary
             Spacer(modifier = Modifier.height(10.dp))
+            val latestRepayment = remember(repayments) {
+                repayments.maxByOrNull { it.dateTimestamp }
+            }
             Surface(
                 onClick = { onClick?.invoke() },
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                 modifier = Modifier
@@ -2203,30 +2128,60 @@ fun LoanDebtItemCard(
                     .testTag("loan_card_history_btn_${debt.id}")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Icon(
                             imageVector = Icons.Default.ReceiptLong,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isBn) "লেনদেন ও কিস্তির ইতিহাস দেখুন" else "View Transaction & Payment History",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            val titleText = if (repayments.isNotEmpty()) {
+                                val latestAmt = if (hideBalances) "••••" else Formatters.formatAmount(latestRepayment!!.amount, currencySymbol, useBnDigits)
+                                if (isBn) {
+                                    "${repayments.size}টি ফেরত/পরিশোধ লেনদেন • সর্বশেষ $latestAmt"
+                                } else {
+                                    "${repayments.size} repayment txns • Latest $latestAmt"
+                                }
+                            } else {
+                                if (isBn) "লেনদেন ও কিস্তির রেকর্ড (০টি)" else "Transaction History (0 installments)"
+                            }
+                            Text(
+                                text = titleText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val subText = if (latestRepayment != null) {
+                                val dStr = Formatters.formatDate(latestRepayment.dateTimestamp, isBn)
+                                if (isBn) "সর্বশেষ তারিখ: $dStr • বিস্তারিত দেখুন" else "Last on $dStr • Tap for full ledger"
+                            } else {
+                                if (isBn) "শুরুর তারিখ: ${Formatters.formatDate(debt.createdAt, isBn)} • বিস্তারিত দেখুন" else "Started ${Formatters.formatDate(debt.createdAt, isBn)} • Tap for ledger"
+                            }
+                            Text(
+                                text = subText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
